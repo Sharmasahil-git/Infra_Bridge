@@ -1,0 +1,210 @@
+@import "tailwindcss";
+
+/* ─── Tailwind v4: use .dark class (set by next-themes) for dark mode ─── */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─── InfraBridge Design Tokens — Enterprise Infra Edition ──────────────── */
+:root {
+  /* Primary: Deep Charcoal (Matching 'INFRA' logo text) */
+  --ib-navy: #333333;
+  --ib-navy-hover: #1A1A1A;
+
+  /* Secondary: Bright Orange (Matching 'BRIDGE' logo text) */
+  --ib-teal: #F07A20;
+  --ib-teal-light: #FFF0E5;
+  --ib-teal-hover: #D96A10;
+
+  /* Accent: Warm Amber — CTAs & highlights only */
+  --ib-accent: #F07A20;
+  --ib-accent-hover: #D96A10;
+  --ib-accent-glow: rgba(240, 122, 32, 0.25);
+
+  /* Surfaces */
+  --ib-surface-page: #F4F6F9;
+  /* off-white — legible in bright site-office light */
+  --ib-surface-card: #FFFFFF;
+  --ib-surface-panel: #EEF1F6;
+  --ib-surface-panel-alt: #E8EDF4;
+
+  /* Nav */
+  --ib-nav-bg: rgba(244, 246, 249, 0.92);
+  --ib-nav-border: rgba(15, 32, 64, 0.10);
+
+  /* Typography */
+  --ib-ink: #0F1A2A;
+  --ib-ink-muted: #4A5568;
+  --ib-ink-subtle: #718096;
+
+  /* Radius tokens */
+  --ib-radius-card: 20px;
+  --ib-radius-pill: 9999px;
+  --ib-radius-btn: 10px;
+
+  /* Shadows */
+  --ib-shadow-card: 0 2px 12px rgba(15, 32, 64, 0.06);
+  --ib-shadow-card-hover: 0 8px 32px rgba(15, 32, 64, 0.12);
+  --ib-shadow-btn: 0 4px 16px rgba(240, 122, 32, 0.28);
+
+  /* Legacy alias kept for any remaining inline references */
+  --ib-cta-dark: #0F2040;
+  --ib-cta-dark-hover: #162d59;
+}
+
+/* ─── Tailwind v4 Theme Extension ────────────────────────────────────────── */
+@theme inline {
+  --color-background: var(--ib-surface-page);
+  --color-foreground: var(--ib-ink);
+  --color-accent: var(--ib-accent);
+  --font-sans: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+}
+
+/* ─── Dark mode token overrides ─────────────────────────────────────────── */
+.dark {
+  --ib-surface-page: #0A0F1A;
+  --ib-surface-card: #111827;
+  --ib-surface-panel: #141E2F;
+  --ib-surface-panel-alt: #1A2540;
+  --ib-nav-bg: rgba(10, 15, 26, 0.94);
+  --ib-nav-border: rgba(255, 255, 255, 0.08);
+  --ib-ink: #E8EDF5;
+  --ib-ink-muted: #8899AA;
+  --ib-ink-subtle: #6677AA;
+  --ib-teal-light: #0D2D33;
+  --ib-shadow-card: 0 2px 12px rgba(0, 0, 0, 0.3);
+  --ib-shadow-card-hover: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* ─── Base resets ────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-snap-type: y proximity;
+}
+
+body {
+  background-color: var(--ib-surface-page);
+  color: var(--ib-ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ─── Section-as-slide system ────────────────────────────────────────────── */
+/* Each content section fills one viewport, offset for the 64px sticky nav. */
+.section-slide {
+  min-height: calc(100vh - 64px);
+  scroll-margin-top: 64px;
+  scroll-snap-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Display / heading font utility — uses next/font CSS variable */
+.font-display {
+  font-family: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+}
+
+/* ─── Focus ring ─────────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--ib-teal);
+  outline-offset: 2px;
+}
+
+/* ─── Scroll-triggered animation system ──────────────────────────────────── */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pipelinePulse {
+
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scaleX(0.96);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* Base state: hidden until observer fires */
+.anim-ready {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: none;
+}
+
+/* Triggered state */
+.anim-ready.is-visible {
+  animation: fadeSlideUp 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-fill-mode: forwards;
+}
+
+/* Stagger delays */
+.anim-delay-0 {
+  animation-delay: 0ms;
+}
+
+.anim-delay-1 {
+  animation-delay: 100ms;
+}
+
+.anim-delay-2 {
+  animation-delay: 200ms;
+}
+
+.anim-delay-3 {
+  animation-delay: 300ms;
+}
+
+.anim-delay-4 {
+  animation-delay: 400ms;
+}
+
+.anim-delay-5 {
+  animation-delay: 500ms;
+}
+
+/* Section-level fade (header rows, etc.) */
+.anim-section {
+  opacity: 0;
+}
+
+.anim-section.is-visible {
+  animation: fadeIn 0.45s ease-out 0ms both;
+  animation-fill-mode: forwards;
+}
+
+/* Pipeline decorative pulse */
+.anim-pipeline {
+  animation: pipelinePulse 2.8s ease-in-out infinite;
+}
