@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -17,90 +17,71 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-/* ─── Mock Data ──────────────────────────────────────────────────────────── */
-const MOCK_DATA = {
-  Civil: [
-    {
-      id: "lvl-c1",
-      level: "Foundation",
-      activities: [
-        { id: "c1-1", name: "Site Excavation", progress: 100, status: "Completed" },
-        { id: "c1-2", name: "Pile Driving & Deep Foundation", progress: 78, status: "On Track" },
-        { id: "c1-3", name: "Grade Beam Concrete Pouring", progress: 55, status: "Delayed" },
-      ],
-    },
-    {
-      id: "lvl-c2",
-      level: "Superstructure",
-      activities: [
-        { id: "c2-1", name: "Structural Steel Erection", progress: 30, status: "At Risk" },
-        { id: "c2-2", name: "Metal Decking & Shear Studs", progress: 10, status: "On Track" },
-        { id: "c2-3", name: "Elevator Core Concrete", progress: 45, status: "On Track" },
-      ],
-    },
-  ],
-  Mechanical: [
-    {
-      id: "lvl-m1",
-      level: "Level 1 (Ground)",
-      activities: [
-        { id: "m1-1", name: "Main HVAC Ducting Rough-in", progress: 40, status: "On Track" },
-        { id: "m1-2", name: "Chiller Plant Installation", progress: 0, status: "Pending" },
-      ],
-    },
-    {
-      id: "lvl-m2",
-      level: "Level 2",
-      activities: [
-        { id: "m2-1", name: "VAV Box Installation", progress: 10, status: "Delayed" },
-        { id: "m2-2", name: "Branch Ducting", progress: 5, status: "On Track" },
-      ],
-    },
-  ],
-  Electrical: [
-    {
-      id: "lvl-e1",
-      level: "Level 1 (Ground)",
-      activities: [
-        { id: "e1-1", name: "Main Switchgear Installation", progress: 90, status: "On Track" },
-        { id: "e1-2", name: "Primary Conduit Rough-in", progress: 85, status: "On Track" },
-        { id: "e1-3", name: "Wire Pulling - Zone A", progress: 20, status: "At Risk" },
-      ],
-    },
-    {
-      id: "lvl-e2",
-      level: "Level 2",
-      activities: [
-        { id: "e2-1", name: "Secondary Conduit", progress: 30, status: "On Track" },
-      ],
-    },
-  ],
-  Plumbing: [
-    {
-      id: "lvl-p1",
-      level: "Foundation",
-      activities: [
-        { id: "p1-1", name: "Underground Sanitary Sewer", progress: 100, status: "Completed" },
-        { id: "p1-2", name: "Stormwater Drainage", progress: 100, status: "Completed" },
-      ],
-    },
-    {
-      id: "lvl-p2",
-      level: "Level 1 (Ground)",
-      activities: [
-        { id: "p2-1", name: "Domestic Water Supply Lines", progress: 50, status: "On Track" },
-        { id: "p2-2", name: "Restroom Fixture Rough-in", progress: 15, status: "At Risk" },
-      ],
-    },
-  ],
-};
-
-const DISCIPLINES = Object.keys(MOCK_DATA);
+import { fetchActivities } from "@/lib/api";
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
-export default function AnalyticsDashboard() {
-  const [activeDiscipline, setActiveDiscipline] = useState(DISCIPLINES[0]);
+export default function AnalyticsDashboard({ projectId }) {
+  const [activeDiscipline, setActiveDiscipline] = useState("");
+  const [disciplinesData, setDisciplinesData] = useState({});
+  const [loading, setLoading] = useState(true);
   const [showAnalytics, setShowAnalytics] = useState(false);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        const data = await fetchActivities(projectId);
+        
+        const formattedData = {};
+        const allProjectActivities = [];
+
+        for (const [wbs, acts] of Object.entries(data)) {
+          allProjectActivities.push(...acts);
+          formattedData[wbs] = [
+            {
+              id: `lvl-${wbs}`,
+              level: `Level ${wbs} Tasks`,
+              activities: acts.map(a => ({
+                id: a.id,
+                activity_id: a.activity_id,
+                name: a.description,
+                progress: Math.round(a.cumulative_progress || 0),
+                status: a.status || (a.cumulative_progress > 0 ? "In Progress" : "Planned")
+              }))
+            }
+          ];
+        }
+
+        // Add overall "All Disciplines" / "Project Overview" at the beginning
+        const fullDisciplinesData = {
+          "All Disciplines": [
+            {
+              id: "lvl-all",
+              level: "All Project Activities",
+              activities: allProjectActivities.map(a => ({
+                id: a.id,
+                activity_id: a.activity_id,
+                name: a.description,
+                progress: Math.round(a.cumulative_progress || 0),
+                status: a.status || (a.cumulative_progress > 0 ? "In Progress" : "Planned")
+              }))
+            }
+          ],
+          ...formattedData
+        };
+        
+        setDisciplinesData(fullDisciplinesData);
+        setActiveDiscipline("All Disciplines");
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    if (projectId) loadData();
+  }, [projectId]);
+
+  const DISCIPLINES = Object.keys(disciplinesData);
 
   // When discipline changes, reset to data view
   const handleDisciplineChange = (discipline) => {
@@ -111,8 +92,12 @@ export default function AnalyticsDashboard() {
   return (
     <div className="flex flex-col h-full w-full bg-[var(--ib-surface-page)] overflow-hidden">
       {/* ── Secondary Navbar ── */}
-      <div className="bg-white dark:bg-[#1A1A1A] border-b border-[var(--ib-navy)]/10 dark:border-white/10 px-5 sm:px-8 py-3 flex items-center gap-2 overflow-x-auto flex-shrink-0 hide-scrollbar">
-        {DISCIPLINES.map((discipline) => {
+      {loading ? (
+        <div className="p-8 text-center text-[var(--ib-ink-subtle)]">Loading analytics data...</div>
+      ) : (
+        <>
+          <div className="bg-white dark:bg-[#1A1A1A] border-b border-[var(--ib-navy)]/10 dark:border-white/10 px-5 sm:px-8 py-3 flex items-center gap-2 overflow-x-auto flex-shrink-0 hide-scrollbar">
+            {DISCIPLINES.map((discipline) => {
           const isActive = activeDiscipline === discipline;
           return (
             <button
@@ -169,14 +154,16 @@ export default function AnalyticsDashboard() {
           {/* Content Views */}
           <div style={{ animation: "fadeSlideUp 0.3s ease-out" }}>
             {showAnalytics ? (
-              <AnalyticsView discipline={activeDiscipline} />
+              <AnalyticsView discipline={activeDiscipline} data={disciplinesData[activeDiscipline]} />
             ) : (
-              <LevelsView levels={MOCK_DATA[activeDiscipline]} />
+              <LevelsView levels={disciplinesData[activeDiscipline] || []} />
             )}
           </div>
           
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -196,7 +183,9 @@ function LevelsView({ levels }) {
   const getStatusColor = (status) => {
     switch (status) {
       case "Completed": return "text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/40";
+      case "In Progress": return "text-blue-600 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/40";
       case "On Track": return "text-sky-600 bg-sky-50 dark:bg-sky-900/20 border-sky-200 dark:border-sky-800/40";
+      case "Planned": return "text-slate-600 bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/50";
       case "At Risk": return "text-amber-600 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40";
       case "Delayed": return "text-red-600 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/40";
       default: return "text-gray-600 bg-gray-50 dark:bg-gray-800/20 border-gray-200 dark:border-gray-700/40";
@@ -208,7 +197,7 @@ function LevelsView({ levels }) {
       {levels.map((lvl) => {
         const isExpanded = expandedLevels.includes(lvl.id);
         const avgProgress = Math.round(
-          lvl.activities.reduce((acc, curr) => acc + curr.progress, 0) / lvl.activities.length
+          lvl.activities.reduce((acc, curr) => acc + curr.progress, 0) / (lvl.activities.length || 1)
         );
 
         return (
@@ -295,7 +284,17 @@ function LevelsView({ levels }) {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Analytics Dashboard View                                                  */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-function AnalyticsView({ discipline }) {
+function AnalyticsView({ discipline, data }) {
+  const allActs = data?.flatMap(l => l.activities) || [];
+  const total = allActs.length;
+  const completed = allActs.filter(a => a.status === "Completed" || a.progress >= 100).length;
+  const inProgress = allActs.filter(a => a.status === "In Progress" || (a.progress > 0 && a.progress < 100)).length;
+  const delayed = allActs.filter(a => a.status === "Delayed").length;
+
+  const avgProgress = total > 0 
+    ? Math.round(allActs.reduce((acc, curr) => acc + (curr.progress || 0), 0) / total) 
+    : 0;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
@@ -312,7 +311,7 @@ function AnalyticsView({ discipline }) {
         </div>
         
         <div className="flex-1 flex flex-col md:flex-row items-center gap-8 justify-center py-4">
-          {/* Mock Donut Chart */}
+          {/* Donut Chart */}
           <div className="relative w-48 h-48 flex-shrink-0">
             <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
               <path
@@ -324,7 +323,7 @@ function AnalyticsView({ discipline }) {
               />
               <path
                 className="text-[var(--ib-accent)] transition-all duration-1000 ease-out"
-                strokeDasharray="68, 100"
+                strokeDasharray={`${avgProgress}, 100`}
                 strokeWidth="4"
                 strokeLinecap="round"
                 stroke="currentColor"
@@ -333,36 +332,41 @@ function AnalyticsView({ discipline }) {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-display font-bold text-[var(--ib-navy)] dark:text-white">68%</span>
-              <span className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider font-semibold">Completed</span>
+              <span className="text-3xl font-display font-bold text-[var(--ib-navy)] dark:text-white">{avgProgress}%</span>
+              <span className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider font-semibold">Avg Progress</span>
             </div>
           </div>
 
-          {/* Mock Bar Chart (Resource Burn) */}
+          {/* Activity Progress Distribution Bars */}
           <div className="flex-1 w-full max-w-sm flex items-end justify-between h-32 gap-2 mt-4 md:mt-0 px-4">
-             {[45, 60, 35, 80, 50, 90, 70].map((h, i) => (
-                <div key={i} className="w-full bg-[var(--ib-navy)]/5 dark:bg-white/5 rounded-t-sm relative group">
+             {(allActs.length > 0 ? allActs.slice(0, 10) : [0, 0, 0, 0, 0]).map((act, i) => (
+                <div key={i} className="w-full bg-[var(--ib-navy)]/5 dark:bg-white/5 rounded-t-sm relative group h-full flex items-end">
                    <div 
-                     className="absolute bottom-0 left-0 right-0 bg-[var(--ib-teal)] rounded-t-sm transition-all duration-1000 ease-out group-hover:bg-[var(--ib-accent)]"
-                     style={{ height: `${h}%` }}
+                     className="w-full bg-[var(--ib-teal)] rounded-t-sm transition-all duration-1000 ease-out group-hover:bg-[var(--ib-accent)]"
+                     style={{ height: `${Math.max(act?.progress || 0, 8)}%` }}
+                     title={`${act?.name || 'Task'}: ${act?.progress || 0}%`}
                    />
                 </div>
              ))}
           </div>
         </div>
         
-        <div className="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-[var(--ib-navy)]/10 dark:border-white/10 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-[var(--ib-navy)]/10 dark:border-white/10 text-center">
            <div>
              <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Total Activities</p>
-             <p className="text-xl font-semibold text-[var(--ib-ink)] dark:text-white">12</p>
+             <p className="text-xl font-semibold text-[var(--ib-ink)] dark:text-white">{total}</p>
            </div>
            <div>
-             <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">On Track</p>
-             <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">8</p>
+             <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">In Progress</p>
+             <p className="text-xl font-semibold text-blue-600 dark:text-blue-400">{inProgress}</p>
+           </div>
+           <div>
+             <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Completed</p>
+             <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">{completed}</p>
            </div>
            <div>
              <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Delayed</p>
-             <p className="text-xl font-semibold text-red-600 dark:text-red-400">2</p>
+             <p className="text-xl font-semibold text-red-600 dark:text-red-400">{delayed}</p>
            </div>
         </div>
       </div>

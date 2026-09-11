@@ -1,23 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { CheckCircle2, AlertTriangle, XCircle, Clock, Link as LinkIcon } from "lucide-react";
-
-/* ─── Mock baseline schedule data ──────────────────────────────────────────── */
-const MOCK_SCHEDULE = [
-  { id: 1, task: "Site Mobilization & Setup", start: "2025-01-06", end: "2025-01-24", duration: "14 days", status: "Completed", discipline: "Civil", predecessors: "-" },
-  { id: 2, task: "Topographic Survey", start: "2025-01-20", end: "2025-02-07", duration: "14 days", status: "Completed", discipline: "Civil", predecessors: "1" },
-  { id: 3, task: "Foundation Excavation", start: "2025-02-10", end: "2025-03-21", duration: "28 days", status: "Completed", discipline: "Civil", predecessors: "1, 2" },
-  { id: 4, task: "Pile Driving & Deep Foundation", start: "2025-03-24", end: "2025-05-02", duration: "30 days", status: "On Track", discipline: "Civil", predecessors: "3" },
-  { id: 5, task: "Structural Concrete — Substructure", start: "2025-05-05", end: "2025-06-27", duration: "40 days", status: "On Track", discipline: "Civil", predecessors: "4" },
-  { id: 6, task: "Structural Steel Erection", start: "2025-06-30", end: "2025-08-22", duration: "40 days", status: "At Risk", discipline: "Structural", predecessors: "5" },
-  { id: 7, task: "MEP Rough-In (Mechanical)", start: "2025-07-14", end: "2025-09-05", duration: "40 days", status: "At Risk", discipline: "Mechanical", predecessors: "5" },
-  { id: 8, task: "MEP Rough-In (Electrical)", start: "2025-07-28", end: "2025-09-19", duration: "40 days", status: "On Track", discipline: "Electrical", predecessors: "5" },
-  { id: 9, task: "Curtain Wall Installation", start: "2025-09-01", end: "2025-11-07", duration: "50 days", status: "Delayed", discipline: "Architecture", predecessors: "6" },
-  { id: 10, task: "Interior Framing & Drywall", start: "2025-10-13", end: "2025-12-05", duration: "40 days", status: "On Track", discipline: "Architecture", predecessors: "9" },
-  { id: 11, task: "Finish Trades & Commissioning", start: "2025-12-08", end: "2026-02-06", duration: "45 days", status: "On Track", discipline: "Multiple", predecessors: "7, 8, 10" },
-  { id: 12, task: "Punch List & Handover", start: "2026-02-09", end: "2026-03-06", duration: "20 days", status: "On Track", discipline: "Multiple", predecessors: "11" },
-];
+import { fetchActivities } from "@/lib/api";
 
 /* ─── Status badge config ──────────────────────────────────────────────────── */
 const STATUS_CONFIG = {
@@ -27,11 +12,23 @@ const STATUS_CONFIG = {
     text: "text-emerald-700 dark:text-emerald-400",
     border: "border-emerald-200 dark:border-emerald-800/40",
   },
+  "In Progress": {
+    icon: Clock,
+    bg: "bg-blue-50 dark:bg-blue-900/20",
+    text: "text-blue-700 dark:text-blue-400",
+    border: "border-blue-200 dark:border-blue-800/40",
+  },
   "On Track": {
     icon: CheckCircle2,
     bg: "bg-sky-50 dark:bg-sky-900/20",
     text: "text-sky-700 dark:text-sky-400",
     border: "border-sky-200 dark:border-sky-800/40",
+  },
+  "Planned": {
+    icon: Clock,
+    bg: "bg-slate-50 dark:bg-slate-800/40",
+    text: "text-slate-600 dark:text-slate-400",
+    border: "border-slate-200 dark:border-slate-700/50",
   },
   "At Risk": {
     icon: AlertTriangle,
@@ -49,22 +46,59 @@ const STATUS_CONFIG = {
 
 /* ─── Helpers ──────────────────────────────────────────────────────────────── */
 function formatDate(iso) {
+  if (!iso) return "-";
   const d = new Date(iso);
+  if (isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
-export default function BaselineSchedule() {
+export default function BaselineSchedule({ projectId }) {
   const [activeDiscipline, setActiveDiscipline] = useState("All Disciplines");
+  const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadActivities = async () => {
+      try {
+        setLoading(true);
+        const data = await fetchActivities(projectId);
+        
+        // Flatten the grouped dictionary
+        const flatActs = [];
+        for (const [wbs, acts] of Object.entries(data)) {
+          acts.forEach((a) => {
+            flatActs.push({
+              id: a.id,
+              activity_id: a.activity_id,
+              task: a.description,
+              start: a.planned_start,
+              end: a.planned_end,
+              duration: a.baseline_duration ? `${a.baseline_duration} days` : "-",
+              status: a.status || "On Track",
+              discipline: wbs,
+              predecessors: "-",
+            });
+          });
+        }
+        setActivities(flatActs);
+      } catch (error) {
+        console.error("Failed to load activities", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    if (projectId) loadActivities();
+  }, [projectId]);
 
   // Extract unique disciplines
-  const uniqueDisciplines = Array.from(new Set(MOCK_SCHEDULE.map((item) => item.discipline)));
+  const uniqueDisciplines = Array.from(new Set(activities.map((item) => item.discipline)));
   const tabs = ["All Disciplines", ...uniqueDisciplines];
 
   // Filter data
   const filteredData = activeDiscipline === "All Disciplines"
-    ? MOCK_SCHEDULE
-    : MOCK_SCHEDULE.filter((item) => item.discipline === activeDiscipline);
+    ? activities
+    : activities.filter((item) => item.discipline === activeDiscipline);
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--ib-surface-page)] overflow-hidden">
@@ -139,23 +173,29 @@ export default function BaselineSchedule() {
                 </thead>
 
                 <tbody className="divide-y divide-[var(--ib-navy)]/5 dark:divide-white/5">
-                  {filteredData.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
+                        Loading schedule data...
+                      </td>
+                    </tr>
+                  ) : filteredData.length === 0 ? (
                     <tr>
                       <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
                         No activities found for this discipline.
                       </td>
                     </tr>
                   ) : (
-                    filteredData.map((row) => {
-                      const cfg = STATUS_CONFIG[row.status];
+                    filteredData.map((row, idx) => {
+                      const cfg = STATUS_CONFIG[row.status] || STATUS_CONFIG["On Track"];
                       const StatusIcon = cfg.icon;
                       return (
                         <tr
-                          key={row.id}
+                          key={row.id ? `${row.id}-${idx}` : idx}
                           className="hover:bg-[var(--ib-teal-light)]/50 dark:hover:bg-white/[0.03] transition-colors duration-150"
                         >
                           <td className="px-5 py-4 text-sm font-mono font-medium text-[var(--ib-accent)]">
-                            {String(row.id).padStart(3, "0")}
+                            {row.activity_id || String(row.id).padStart(3, "0")}
                           </td>
                           <td className="px-5 py-4 text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">
                             {row.task}

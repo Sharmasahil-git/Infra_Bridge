@@ -3,25 +3,12 @@
 import { useState, useEffect } from "react";
 import { Plus, Eye, CheckCircle2, FileText, X, Table2, ArrowRight } from "lucide-react";
 
-/* ─── Mock parsed schedule data (shown in the preview modal) ───────────────── */
-const MOCK_PREVIEW_ROWS = [
-  { id: "A1010", task: "Site Mobilization & Setup", start: "06-Jan-25", end: "24-Jan-25", dur: "14d" },
-  { id: "A1020", task: "Topographic Survey", start: "20-Jan-25", end: "07-Feb-25", dur: "14d" },
-  { id: "A1030", task: "Foundation Excavation", start: "10-Feb-25", end: "21-Mar-25", dur: "28d" },
-  { id: "A1040", task: "Pile Driving & Deep Foundation", start: "24-Mar-25", end: "02-May-25", dur: "30d" },
-  { id: "A1050", task: "Structural Concrete — Substructure", start: "05-May-25", end: "27-Jun-25", dur: "40d" },
-  { id: "A1060", task: "Structural Steel Erection", start: "30-Jun-25", end: "22-Aug-25", dur: "40d" },
-  { id: "A1070", task: "MEP Rough-In (Mechanical)", start: "14-Jul-25", end: "05-Sep-25", dur: "40d" },
-  { id: "A1080", task: "MEP Rough-In (Electrical)", start: "28-Jul-25", end: "19-Sep-25", dur: "40d" },
-  { id: "A1090", task: "Curtain Wall Installation", start: "01-Sep-25", end: "07-Nov-25", dur: "50d" },
-  { id: "A1100", task: "Interior Framing & Drywall", start: "13-Oct-25", end: "05-Dec-25", dur: "40d" },
-  { id: "A1110", task: "Finish Trades & Commissioning", start: "08-Dec-25", end: "06-Feb-26", dur: "45d" },
-  { id: "A1120", task: "Punch List & Handover", start: "09-Feb-26", end: "06-Mar-26", dur: "20d" },
-];
+import { createProject, uploadBaseline, analyzeBaseline } from "@/lib/api";
 
 export default function WorkspaceMain({ onProjectSubmit }) {
   const [fileSelected, setFileSelected] = useState(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [previewData, setPreviewData] = useState({ headers: [], sample_data: [] });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Lock body scroll when modal is open
@@ -34,27 +21,45 @@ export default function WorkspaceMain({ onProjectSubmit }) {
     return () => { document.body.style.overflow = ""; };
   }, [showPreview]);
 
-  // Mock file selection
   const handleFileSelect = (e) => {
-    setFileSelected({ name: "Q3_Baseline_Schedule_v2.xer", size: "2.4 MB" });
+    if (e.target.files && e.target.files.length > 0) {
+      setFileSelected(e.target.files[0]);
+    }
   };
 
-  const handlePreview = () => {
-    setShowPreview(true);
+  const handlePreview = async () => {
+    if (!fileSelected) return;
+    try {
+      // Pass 0 as dummy project_id for analysis
+      const res = await analyzeBaseline(0, fileSelected);
+      setPreviewData({ headers: res.headers, sample_data: res.sample_data });
+      setShowPreview(true);
+    } catch (err) {
+      console.error("Preview failed:", err);
+      alert("Failed to analyze file: " + err.message);
+    }
   };
 
   const handleClosePreview = () => {
     setShowPreview(false);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (!fileSelected) return;
     setIsSubmitting(true);
-    setTimeout(() => {
-      onProjectSubmit(`Project ${Math.floor(Math.random() * 1000)}`);
+    try {
+      const projectName = fileSelected.name.split('.')[0] || "New Project";
+      const project = await createProject(projectName);
+      await uploadBaseline(project.id, fileSelected);
+      onProjectSubmit(); // trigger reload
       setFileSelected(null);
       setShowPreview(false);
+    } catch (err) {
+      console.error("Upload failed:", err);
+      alert("Failed to upload schedule: " + err.message);
+    } finally {
       setIsSubmitting(false);
-    }, 800);
+    }
   };
 
   const handleClear = () => {
@@ -108,7 +113,7 @@ export default function WorkspaceMain({ onProjectSubmit }) {
                 </div>
                 <div className="flex-1 overflow-hidden">
                   <h4 className="font-semibold text-[var(--ib-ink)] dark:text-gray-200 truncate">{fileSelected.name}</h4>
-                  <p className="text-xs text-[var(--ib-ink-subtle)] mt-1">{fileSelected.size}</p>
+                  <p className="text-xs text-[var(--ib-ink-subtle)] mt-1">{(fileSelected.size / (1024 * 1024)).toFixed(2)} MB</p>
                 </div>
                 <button onClick={handleClear} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
                   <X size={18} />
@@ -199,7 +204,7 @@ export default function WorkspaceMain({ onProjectSubmit }) {
                     File Preview
                   </h3>
                   <p className="text-xs text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                    {fileSelected?.name} — {MOCK_PREVIEW_ROWS.length} activities detected
+                    {fileSelected?.name}
                   </p>
                 </div>
               </div>
@@ -215,7 +220,7 @@ export default function WorkspaceMain({ onProjectSubmit }) {
             {/* Verification banner */}
             <div className="mx-6 mt-4 mb-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-3.5 text-sm text-green-800 dark:text-green-300 flex items-center gap-3 flex-shrink-0">
               <CheckCircle2 size={18} className="text-green-600 dark:text-green-400 flex-shrink-0" />
-              <p>Schedule parsed successfully! Contains <strong>{MOCK_PREVIEW_ROWS.length} activities</strong> across 14 WBS levels. Please verify the data below before submitting.</p>
+              <p>Schedule analyzed successfully! Found <strong>{previewData.headers.length} columns</strong>. Please verify the sample data below before submitting.</p>
             </div>
 
             {/* Table */}
@@ -223,44 +228,24 @@ export default function WorkspaceMain({ onProjectSubmit }) {
               <table className="w-full text-left">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-[var(--ib-surface-panel)] dark:bg-[#0D1520] border-b border-[var(--ib-navy)]/8 dark:border-white/8">
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                      Activity ID
-                    </th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                      Task Name
-                    </th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
-                      Start Date
-                    </th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
-                      End Date
-                    </th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                      Duration
-                    </th>
+                    {previewData.headers.map((header, idx) => (
+                      <th key={idx} className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
+                        {header}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ib-navy)]/5 dark:divide-white/5">
-                  {MOCK_PREVIEW_ROWS.map((row) => (
+                  {previewData.sample_data.map((row, rIdx) => (
                     <tr
-                      key={row.id}
+                      key={rIdx}
                       className="hover:bg-[var(--ib-teal-light)]/50 dark:hover:bg-white/[0.03] transition-colors duration-150"
                     >
-                      <td className="px-4 py-3 text-sm font-mono text-[var(--ib-accent)] font-medium">
-                        {row.id}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">
-                        {row.task}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                        {row.start}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                        {row.end}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
-                        {row.dur}
-                      </td>
+                      {previewData.headers.map((header, cIdx) => (
+                        <td key={cIdx} className="px-4 py-3 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
+                          {row[header]}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -270,7 +255,7 @@ export default function WorkspaceMain({ onProjectSubmit }) {
             {/* Modal footer */}
             <div className="px-6 py-4 border-t border-[var(--ib-navy)]/8 dark:border-white/8 bg-[var(--ib-surface-panel)]/50 dark:bg-[#0D1520]/50 flex items-center justify-between flex-shrink-0">
               <p className="text-xs text-[var(--ib-ink-subtle)]">
-                Showing {MOCK_PREVIEW_ROWS.length} of {MOCK_PREVIEW_ROWS.length} parsed activities
+                Showing top {previewData.sample_data.length} sample rows
               </p>
               <div className="flex items-center gap-3">
                 <button

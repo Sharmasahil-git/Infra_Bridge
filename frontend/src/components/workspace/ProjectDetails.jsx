@@ -172,9 +172,9 @@ export default function ProjectDetails({ project, onBack }) {
 
       {/* ──────────────────────── MAIN CONTENT AREA ──────────────────────── */}
       <main className="flex-1 overflow-hidden flex flex-col">
-        {activeTab === "baseline" && <div className="flex-1 overflow-hidden"><BaselineSchedule /></div>}
-        {activeTab === "progress" && <div className="flex-1 overflow-hidden"><UpdateProgress /></div>}
-        {activeTab === "analytics" && <div className="flex-1 overflow-hidden"><AnalyticsDashboard /></div>}
+        {activeTab === "baseline" && <div className="flex-1 overflow-hidden"><BaselineSchedule projectId={project.id} /></div>}
+        {activeTab === "progress" && <div className="flex-1 overflow-hidden"><UpdateProgress projectId={project.id} /></div>}
+        {activeTab === "analytics" && <div className="flex-1 overflow-hidden"><AnalyticsDashboard projectId={project.id} /></div>}
       </main>
     </div>
   );

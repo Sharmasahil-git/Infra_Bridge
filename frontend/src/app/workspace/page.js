@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { fetchProjects } from "@/lib/api";
 import WorkspaceNavbar from "@/components/workspace/WorkspaceNavbar";
 import WorkspaceSidebar from "@/components/workspace/WorkspaceSidebar";
 import WorkspaceMain from "@/components/workspace/WorkspaceMain";
@@ -10,14 +11,18 @@ export default function WorkspacePage() {
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
 
-  const handleProjectSubmit = (projectName) => {
-    const newProject = {
-      id: Date.now().toString(),
-      name: projectName,
-      date: new Date().toISOString()
-    };
-    setProjects(prev => [...prev, newProject]);
+  const loadProjects = async () => {
+    try {
+      const data = await fetchProjects();
+      setProjects(data);
+    } catch (error) {
+      console.error("Failed to load projects:", error);
+    }
   };
+
+  useEffect(() => {
+    loadProjects();
+  }, []);
 
   const handleSelectProject = (project) => {
     setSelectedProject(project);
@@ -53,7 +58,7 @@ export default function WorkspacePage() {
         />
         
         {/* Center Content */}
-        <WorkspaceMain onProjectSubmit={handleProjectSubmit} />
+        <WorkspaceMain onProjectSubmit={loadProjects} />
       </div>
     </div>
   );

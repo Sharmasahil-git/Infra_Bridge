@@ -46,7 +46,7 @@ export default function WorkspaceSidebar({ projects, onSelectProject, selectedPr
                       </span>
                     </div>
                     <div className="flex items-center gap-3 pl-6 text-[0.7rem] text-[var(--ib-ink-subtle)] mt-0.5">
-                      <span className="flex items-center gap-1"><Calendar size={10}/> {new Date(project.date).toLocaleDateString()}</span>
+                      <span className="flex items-center gap-1"><Calendar size={10}/> {new Date(project.created_at || new Date()).toLocaleDateString()}</span>
                     </div>
                   </button>
                 </li>

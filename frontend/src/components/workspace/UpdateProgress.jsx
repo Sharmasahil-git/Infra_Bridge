@@ -18,105 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 
-/* ─── Mock progress data (populated after "upload") ────────────────────────── */
-const MOCK_PROGRESS_DATA = [
-  {
-    id: "A1010",
-    task: "Site Mobilization & Setup",
-    start: "06-Jan-25",
-    end: "24-Jan-25",
-    progress: 100,
-    confidence: 97,
-  },
-  {
-    id: "A1020",
-    task: "Topographic Survey",
-    start: "20-Jan-25",
-    end: "07-Feb-25",
-    progress: 100,
-    confidence: 92,
-  },
-  {
-    id: "A1030",
-    task: "Foundation Excavation",
-    start: "10-Feb-25",
-    end: "21-Mar-25",
-    progress: 100,
-    confidence: 88,
-  },
-  {
-    id: "A1040",
-    task: "Pile Driving & Deep Foundation",
-    start: "24-Mar-25",
-    end: "02-May-25",
-    progress: 78,
-    confidence: 91,
-  },
-  {
-    id: "A1050",
-    task: "Structural Concrete — Substructure",
-    start: "05-May-25",
-    end: "27-Jun-25",
-    progress: 55,
-    confidence: 76,
-  },
-  {
-    id: "A1060",
-    task: "Structural Steel Erection",
-    start: "30-Jun-25",
-    end: "22-Aug-25",
-    progress: 30,
-    confidence: 62,
-  },
-  {
-    id: "A1070",
-    task: "MEP Rough-In (Mechanical)",
-    start: "14-Jul-25",
-    end: "05-Sep-25",
-    progress: 20,
-    confidence: 89,
-  },
-  {
-    id: "A1080",
-    task: "MEP Rough-In (Electrical)",
-    start: "28-Jul-25",
-    end: "19-Sep-25",
-    progress: 15,
-    confidence: 54,
-  },
-  {
-    id: "A1090",
-    task: "Curtain Wall Installation",
-    start: "01-Sep-25",
-    end: "07-Nov-25",
-    progress: 5,
-    confidence: 71,
-  },
-  {
-    id: "A1100",
-    task: "Interior Framing & Drywall",
-    start: "13-Oct-25",
-    end: "05-Dec-25",
-    progress: 0,
-    confidence: 95,
-  },
-  {
-    id: "A1110",
-    task: "Finish Trades & Commissioning",
-    start: "08-Dec-25",
-    end: "06-Feb-26",
-    progress: 0,
-    confidence: 86,
-  },
-  {
-    id: "A1120",
-    task: "Punch List & Handover",
-    start: "09-Feb-26",
-    end: "06-Mar-26",
-    progress: 0,
-    confidence: 80,
-  },
-];
+import { extractProgressFromFile, saveBulkProgress } from "@/lib/api";
 
 const HIGH_CONFIDENCE_THRESHOLD = 85;
 
@@ -129,7 +31,7 @@ const INITIAL_CHAT = [
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
-export default function UpdateProgress() {
+export default function UpdateProgress({ projectId }) {
   /* panel state */
   const [activePanel, setActivePanel] = useState(null); // "upload" | "voice" | "chat"
 
@@ -149,21 +51,53 @@ export default function UpdateProgress() {
 
   /* ── upload handlers ── */
   const handleFileSelect = (e) => {
-    setUploadFile({ name: "Progress_Report_Q3.pdf", size: "1.8 MB" });
+    if (e.target.files && e.target.files.length > 0) {
+      setUploadFile(e.target.files[0]);
+    }
   };
   const handleDrop = (e) => {
     e.preventDefault();
-    setUploadFile({ name: "Progress_Report_Q3.pdf", size: "1.8 MB" });
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      setUploadFile(e.dataTransfer.files[0]);
+    }
   };
 
-  const handleExtract = () => {
+  const handleExtract = async () => {
+    if (!uploadFile) return;
     setIsExtracting(true);
-    setTimeout(() => {
-      setTableData(MOCK_PROGRESS_DATA);
-      setIsExtracting(false);
+    try {
+      const response = await extractProgressFromFile(projectId, uploadFile);
+      const itemsWithUid = (response.items || []).map((item, idx) => ({
+        ...item,
+        uid: `${item.id}-${idx}`,
+      }));
+      setTableData(itemsWithUid);
       setExtracted(true);
       setActivePanel(null);
-    }, 2200);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to extract progress: " + err.message);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const [saveBanner, setSaveBanner] = useState(null);
+
+  const handleSaveAll = async (itemsToSave) => {
+    if (!itemsToSave || itemsToSave.length === 0) {
+      alert("No approved updates to save. Review manual items or check auto-updates.");
+      return;
+    }
+    try {
+      const res = await saveBulkProgress(projectId, itemsToSave);
+      setSaveBanner({
+        count: itemsToSave.length,
+        message: res?.message || `Successfully saved ${itemsToSave.length} progress updates to the project!`
+      });
+    } catch (err) {
+      alert("Failed to save progress: " + err.message);
+    }
   };
 
   /* ── voice handler ── */
@@ -264,7 +198,7 @@ export default function UpdateProgress() {
       setChatInput={setChatInput}
       handleChatSend={handleChatSend}
     >
-      <ProgressTable data={tableData} />
+      <ProgressTable data={tableData} onSave={handleSaveAll} saveBanner={saveBanner} />
     </Layout>
   );
 }
@@ -421,7 +355,7 @@ function UploadPanel({ uploadFile, setUploadFile, handleFileSelect, handleDrop, 
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200 truncate">{uploadFile.name}</p>
-              <p className="text-[10px] text-[var(--ib-ink-subtle)]">{uploadFile.size}</p>
+              <p className="text-[10px] text-[var(--ib-ink-subtle)]">{(uploadFile.size / 1024 / 1024).toFixed(2)} MB</p>
             </div>
             <button
               onClick={() => setUploadFile(null)}
@@ -625,14 +559,22 @@ function ExtractingState() {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Progress Table                                                            */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-function ProgressTable({ data }) {
+function ProgressTable({ data, onSave, saveBanner }) {
   const [manualRows, setManualRows] = useState([]);
   const [rejectedRows, setRejectedRows] = useState([]);
   const [filterType, setFilterType] = useState("all"); // "all" | "auto" | "manual"
   const [reviewRow, setReviewRow] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const autoCount = data.filter((r) => r.confidence >= HIGH_CONFIDENCE_THRESHOLD).length;
   const manualCount = data.filter((r) => r.confidence < HIGH_CONFIDENCE_THRESHOLD).length;
+
+  const approvedItems = data.filter((row) => {
+    const rowKey = row.uid || row.id;
+    if (rejectedRows.includes(rowKey)) return false;
+    const isHigh = row.confidence >= HIGH_CONFIDENCE_THRESHOLD;
+    return isHigh || manualRows.includes(rowKey);
+  });
 
   const filteredData = data.filter((row) => {
     const isHigh = row.confidence >= HIGH_CONFIDENCE_THRESHOLD;
@@ -647,6 +589,25 @@ function ProgressTable({ data }) {
 
   return (
     <div className="p-5 sm:p-8 max-w-[1400px] mx-auto w-full relative">
+      {/* Banner when saved */}
+      {saveBanner && (
+        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-between gap-4 animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+              <CheckCircle2 size={20} />
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                {saveBanner.message}
+              </h4>
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">
+                Baseline activities updated in database. You can now view the latest progress KPIs and charts in the <strong>Analytics Dashboard</strong> tab!
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
@@ -659,8 +620,20 @@ function ProgressTable({ data }) {
         </div>
         {/* Actions & Filters */}
         <div className="flex flex-col sm:items-end gap-3">
-          <button className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] shadow-[0_4px_12px_rgba(240,122,32,0.25)] transition-all">
-            Save All Updates <ChevronRight size={14} />
+          <button 
+            onClick={async () => {
+              if (approvedItems.length === 0) {
+                alert("No approved updates to save. Review manual items or check auto-updates.");
+                return;
+              }
+              setIsSaving(true);
+              await onSave(approvedItems);
+              setIsSaving(false);
+            }}
+            disabled={isSaving || approvedItems.length === 0}
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] disabled:opacity-50 shadow-[0_4px_12px_rgba(240,122,32,0.25)] transition-all"
+          >
+            {isSaving ? "Saving..." : `Save All Updates (${approvedItems.length})`} <ChevronRight size={14} />
           </button>
           <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -704,14 +677,15 @@ function ProgressTable({ data }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ib-navy)]/5 dark:divide-white/5">
-              {filteredData.map((row) => {
+              {filteredData.map((row, idx) => {
                 const isHigh = row.confidence >= HIGH_CONFIDENCE_THRESHOLD;
-                const isManualDone = manualRows.includes(row.id);
-                const isRejected = rejectedRows.includes(row.id);
+                const rowKey = row.uid || `${row.id}-${idx}`;
+                const isManualDone = manualRows.includes(rowKey);
+                const isRejected = rejectedRows.includes(rowKey);
                 
                 return (
                   <tr
-                    key={row.id}
+                    key={rowKey}
                     className="hover:bg-[var(--ib-teal-light)]/40 dark:hover:bg-white/[0.025] transition-colors duration-150"
                   >
                     {/* Task ID */}
@@ -872,7 +846,7 @@ function ProgressTable({ data }) {
             <div className="px-6 py-4 border-t border-[var(--ib-navy)]/10 dark:border-white/10 bg-gray-50 dark:bg-[#111111] flex items-center justify-end gap-3">
               <button
                 onClick={() => {
-                   setRejectedRows(prev => [...prev, reviewRow.id]);
+                   setRejectedRows(prev => [...prev, reviewRow.uid || reviewRow.id]);
                    setReviewRow(null);
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-red-600 bg-white dark:bg-[#1A1A1A] border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shadow-sm"
@@ -881,7 +855,7 @@ function ProgressTable({ data }) {
               </button>
               <button
                 onClick={() => {
-                   setManualRows(prev => [...prev, reviewRow.id]);
+                   setManualRows(prev => [...prev, reviewRow.uid || reviewRow.id]);
                    setReviewRow(null);
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-2"
