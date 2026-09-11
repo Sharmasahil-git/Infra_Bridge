@@ -2,7 +2,7 @@
 
 import { Folder, Calendar, Clock } from "lucide-react";
 
-export default function WorkspaceSidebar({ projects }) {
+export default function WorkspaceSidebar({ projects, onSelectProject, selectedProjectId }) {
   return (
     <aside className="w-64 h-full bg-[var(--ib-surface-panel)] dark:bg-[#111111] border-r border-[var(--ib-navy)]/10 dark:border-white/5 flex flex-col overflow-y-auto">
       {/* ── Header ── */}
@@ -23,24 +23,35 @@ export default function WorkspaceSidebar({ projects }) {
           </div>
         ) : (
           <ul className="space-y-1">
-            {projects.map((project) => (
-              <li key={project.id}>
-                <button
-                  onClick={() => console.log(`Navigating to project ID: ${project.id}`)}
-                  className="w-full text-left flex flex-col gap-1 p-3 rounded-xl hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-[var(--ib-navy)]/5 dark:hover:border-white/5 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ib-accent)]"
-                >
-                  <div className="flex items-center gap-2">
-                    <Folder size={16} className="text-[var(--ib-teal)] group-hover:text-[var(--ib-accent)] transition-colors" />
-                    <span className="font-medium text-[0.9rem] text-[var(--ib-ink)] dark:text-gray-200 truncate">
-                      {project.name}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 pl-6 text-[0.7rem] text-[var(--ib-ink-subtle)] mt-0.5">
-                    <span className="flex items-center gap-1"><Calendar size={10}/> {new Date(project.date).toLocaleDateString()}</span>
-                  </div>
-                </button>
-              </li>
-            ))}
+            {projects.map((project) => {
+              const isSelected = selectedProjectId === project.id;
+              return (
+                <li key={project.id}>
+                  <button
+                    onClick={() => onSelectProject?.(project)}
+                    className={`
+                      w-full text-left flex flex-col gap-1 p-3 rounded-xl
+                      border transition-all group
+                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ib-accent)]
+                      ${isSelected
+                        ? "bg-[var(--ib-teal-light)] dark:bg-[var(--ib-accent)]/10 border-l-[3px] border-l-[var(--ib-accent)] border-t-transparent border-r-transparent border-b-transparent"
+                        : "border-transparent hover:bg-white dark:hover:bg-white/5 hover:border-[var(--ib-navy)]/5 dark:hover:border-white/5"
+                      }
+                    `}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Folder size={16} className={`transition-colors ${isSelected ? "text-[var(--ib-accent)]" : "text-[var(--ib-teal)] group-hover:text-[var(--ib-accent)]"}`} />
+                      <span className={`font-medium text-[0.9rem] truncate ${isSelected ? "text-[var(--ib-accent)]" : "text-[var(--ib-ink)] dark:text-gray-200"}`}>
+                        {project.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 pl-6 text-[0.7rem] text-[var(--ib-ink-subtle)] mt-0.5">
+                      <span className="flex items-center gap-1"><Calendar size={10}/> {new Date(project.date).toLocaleDateString()}</span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
