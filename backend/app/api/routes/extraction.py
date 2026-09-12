@@ -48,6 +48,8 @@ def extract_and_match(
         except ValueError:
             pass
             
+    extracted_progress = extracted_data.get("progress")
+            
     # 3. Log the update
     start_var = 0.0
     if start_date and best_match.planned_start:
@@ -58,6 +60,7 @@ def extract_and_match(
         report_date=datetime.utcnow().date(),
         actual_start=start_date,
         actual_end=end_date,
+        progress_achieved=extracted_progress,
         start_variance=start_var,
         notes=f"Extracted from {request.source}: '{request.text}' (Confidence: {score * extracted_data.get('confidence', 1.0):.2f})",
         reported_by=request.reported_by
@@ -71,19 +74,39 @@ def extract_and_match(
             best_match.actual_start = start_date
             if not best_match.status or best_match.status == "Planned":
                 best_match.status = "In Progress"
-        if end_date:
-            best_match.actual_end = end_date
+        
+        if extracted_progress is not None:
+            best_match.cumulative_progress = extracted_progress
+            if extracted_progress > 0 and extracted_progress < 100:
+                best_match.status = "In Progress"
+            elif extracted_progress >= 100:
+                best_match.status = "Completed"
+
+        if end_date or (extracted_progress is not None and extracted_progress >= 100):
+            if end_date:
+                best_match.actual_end = end_date
             best_match.status = "Completed"
             
     db.commit()
+    
+    if score > 0.8:
+        msg = f"I have successfully updated '{best_match.description}' ({best_match.activity_id})"
+        if extracted_progress is not None:
+            msg += f" to {extracted_progress}% complete."
+        else:
+            msg += "."
+    else:
+        msg = f"I found a possible match for '{best_match.description}' but with low confidence ({int(score*100)}%). I've added it to the manual review table."
     
     return ExtractionResponse(
         matched_activity_id=best_match.activity_id,
         matched_activity_description=best_match.description,
         extracted_start=start_date,
         extracted_end=end_date,
+        extracted_progress=extracted_progress,
+        extracted_discipline=best_match.wbs_section,
         confidence_score=score,
-        message="Successfully matched and logged progress." if score > 0.8 else "Match found, but low confidence. Flagged for review."
+        message=msg
     )
 
 from fastapi import UploadFile, File
@@ -153,6 +176,7 @@ async def extract_from_file(
         # If score is very low, we could skip, but let's return it with low confidence
         matched_id = best_match.activity_id if best_match else "UNKNOWN"
         task_name = best_match.description if best_match else desc
+        matched_discipline = best_match.wbs_section if best_match else None
         # Scale LLM confidence with Match score
         llm_conf = update.get("confidence", 80)
         final_conf = int((score * (llm_conf / 100)) * 100) if best_match else 0
@@ -163,7 +187,9 @@ async def extract_from_file(
             start=update.get("start_date"),
             end=update.get("end_date"),
             progress=float(update.get("progress", 0)),
-            confidence=final_conf
+            confidence=final_conf,
+            discipline=matched_discipline,
+            source_text=f'Extracted from report: "{desc}" - reported {update.get("progress", 0)}% complete.'
         )
         response_items.append(item)
         
@@ -171,3 +197,4 @@ async def extract_from_file(
         items=response_items,
         message=f"Extracted {len(response_items)} updates from {file.filename}."
     )
+

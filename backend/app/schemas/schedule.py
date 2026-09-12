@@ -10,6 +10,7 @@ class ActivityBase(BaseModel):
     planned_end: Optional[date] = None
     baseline_duration: Optional[float] = None
     planned_weightage: Optional[float] = None
+    extra_metadata: Optional[Dict[str, Any]] = None
 
 class ActivityResponse(ActivityBase):
     id: int
@@ -54,4 +55,20 @@ class ProjectResponse(BaseModel):
     description: Optional[str] = None
     created_at: Optional[str] = None
     activity_count: int = 0
+
+class ActivityCreate(BaseModel):
+    """Schema for creating a new activity from the frontend discrepancy resolution flow."""
+    activity_id: str
+    description: str
+    discipline: Optional[str] = None        # frontend sends 'discipline', mapped to wbs_section in DB
+    planned_start: Optional[date] = None
+    planned_end: Optional[date] = None
+    baseline_duration: Optional[float] = None
+    cumulative_progress: Optional[float] = 0.0
+    status: Optional[str] = "Planned"
+
+class ActivityUpdate(BaseModel):
+    actual_start: Optional[date] = None
+    actual_end: Optional[date] = None
+
 

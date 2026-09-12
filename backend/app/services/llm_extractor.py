@@ -12,9 +12,9 @@ def extract_progress_from_text(raw_text: str) -> dict:
     from unstructured daily reports or voice transcripts.
     """
     if not settings.GEMINI_API_KEY:
-        # Mock response for testing if no API key is provided
         return {
             "extracted_description": "Mock Extracted Activity",
+            "progress": 50,
             "start_date": "2024-05-10",
             "end_date": "2024-05-11",
             "confidence": 0.85
@@ -26,13 +26,14 @@ def extract_progress_from_text(raw_text: str) -> dict:
     
     "{raw_text}"
     
-    Please extract the activity that was worked on, and the actual start and actual end dates if mentioned.
-    If a date is not mentioned, return null for it. 
+    Please extract the activity that was worked on, its completion percentage (if mentioned), and the actual start and actual end dates if mentioned.
+    If a date or progress is not explicitly mentioned, return null for it. 
     Also, provide a confidence score between 0.0 and 1.0 based on how explicitly the activity and dates are stated.
     
     Respond STRICTLY in JSON format with exactly these keys:
     {{
         "extracted_description": "the physical activity described",
+        "progress": 100, // integer 0-100 or null
         "start_date": "YYYY-MM-DD or null",
         "end_date": "YYYY-MM-DD or null",
         "confidence": 0.95
@@ -57,6 +58,7 @@ def extract_progress_from_text(raw_text: str) -> dict:
         # Fallback or error handling
         return {
             "extracted_description": raw_text[:50],
+            "progress": None,
             "start_date": None,
             "end_date": None,
             "confidence": 0.0

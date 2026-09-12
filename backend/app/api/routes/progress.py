@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from datetime import datetime
+from datetime import datetime, date as date_type
 from typing import List
 
 from app.db.database import get_db
@@ -18,6 +18,7 @@ def save_bulk_progress(
     """
     Saves a batch of progress updates to the database.
     Creates a DailyProgressReport for each, and updates the Activity table.
+    Also computes schedule_variance for analytics.
     """
     saved_count = 0
     
@@ -56,8 +57,31 @@ def save_bulk_progress(
                 activity.actual_end = end_date
         elif update.progress > 0:
             activity.status = "In Progress"
+
+        # 2. Compute schedule_variance (days of delay)
+        variance = 0.0
+        today = datetime.utcnow().date()
+
+        # Start variance: actual_start vs planned_start
+        effective_start = start_date or activity.actual_start
+        if effective_start and activity.planned_start:
+            start_delay = (effective_start - activity.planned_start).days
+            variance = max(0.0, float(start_delay))
+
+        # End variance: if completed, check actual_end vs planned_end
+        effective_end = end_date or activity.actual_end
+        if activity.status == "Completed" and effective_end and activity.planned_end:
+            end_delay = (effective_end - activity.planned_end).days
+            variance = max(variance, float(max(0, end_delay)))
+        elif activity.planned_end and activity.status != "Completed":
+            # If past due date and not completed, compute overrun
+            if today > activity.planned_end:
+                overrun = (today - activity.planned_end).days
+                variance = max(variance, float(overrun))
+
+        activity.schedule_variance = variance
             
-        # 2. Create DailyProgressReport
+        # 3. Create DailyProgressReport
         log = DailyProgressReport(
             activity_id=activity.id,
             report_date=datetime.utcnow().date(),
@@ -73,3 +97,4 @@ def save_bulk_progress(
     db.commit()
     
     return {"message": f"Successfully saved {saved_count} updates."}
+

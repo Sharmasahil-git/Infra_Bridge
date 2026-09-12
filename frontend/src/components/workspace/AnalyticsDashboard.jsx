@@ -33,10 +33,10 @@ function formatDate(dateObjOrStr) {
 function calculateKPIs(activities = []) {
   if (!activities || activities.length === 0) {
     return {
-      plannedCompletionDate: "15 Dec 2025",
-      progressPercent: 62.5,
-      delayDays: 14,
-      expectedCompletionDate: "29 Dec 2025",
+      plannedCompletionDate: "-",
+      progressPercent: 0,
+      delayDays: 0,
+      expectedCompletionDate: "-",
       totalActivities: 0,
       completedActivities: 0,
     };
@@ -63,16 +63,6 @@ function calculateKPIs(activities = []) {
   const maxDelay = delayList.length > 0 ? Math.max(...delayList) : 0;
 
   let delayDays = maxDelay;
-  if (delayDays === 0) {
-    const delayedTasks = activities.filter((a) => a.status === "Delayed").length;
-    if (delayedTasks > 0) {
-      delayDays = Math.min(45, delayedTasks * 3);
-    } else if (avgProgress < 50 && totalActivities > 3) {
-      delayDays = 14;
-    } else if (avgProgress < 80 && totalActivities > 3) {
-      delayDays = 8;
-    }
-  }
 
   // Expected completion date = planned + delay
   let expectedDate = null;
@@ -84,14 +74,14 @@ function calculateKPIs(activities = []) {
   }
 
   return {
-    plannedCompletionDate: maxPlannedDate ? formatDate(maxPlannedDate) : "15 Dec 2025",
+    plannedCompletionDate: maxPlannedDate ? formatDate(maxPlannedDate) : "-",
     progressPercent: avgProgress,
     delayDays: delayDays,
     expectedCompletionDate: expectedDate
       ? formatDate(expectedDate)
       : maxPlannedDate
       ? formatDate(maxPlannedDate)
-      : "29 Dec 2025",
+      : "-",
     totalActivities,
     completedActivities,
   };
@@ -135,36 +125,8 @@ export default function AnalyticsDashboard({ projectId, project }) {
           }
         }
 
-        // If no data loaded from backend, provide rich demo fallback data
-        if (allActs.length === 0) {
-          const sampleDisciplines = {
-            "Civil & Structural": [
-              { id: 101, activity_id: "CV-101", name: "Foundation Excavation & Deep Piling", progress: 85, status: "In Progress", planned_end: "2025-10-15", schedule_variance: 4, baseline_duration: 30, discipline: "Civil & Structural" },
-              { id: 102, activity_id: "CV-102", name: "Subgrade Stabilization & Compaction", progress: 60, status: "In Progress", planned_end: "2025-10-25", schedule_variance: 10, baseline_duration: 25, discipline: "Civil & Structural" },
-              { id: 103, activity_id: "CV-103", name: "Pier Cap Concrete Pouring", progress: 100, status: "Completed", planned_end: "2025-09-30", schedule_variance: 0, baseline_duration: 15, discipline: "Civil & Structural" },
-              { id: 104, activity_id: "CV-104", name: "Girder Erection & Deck Slab Reinforcement", progress: 30, status: "Delayed", planned_end: "2025-11-20", schedule_variance: 16, baseline_duration: 40, discipline: "Civil & Structural" },
-            ],
-            "Mechanical": [
-              { id: 201, activity_id: "ME-201", name: "Chilled Water Primary Spool Routing", progress: 75, status: "In Progress", planned_end: "2025-11-05", schedule_variance: 6, baseline_duration: 28, discipline: "Mechanical" },
-              { id: 202, activity_id: "ME-202", name: "Air Handling Unit (AHU) Assembly", progress: 40, status: "In Progress", planned_end: "2025-11-18", schedule_variance: 12, baseline_duration: 22, discipline: "Mechanical" },
-              { id: 203, activity_id: "ME-203", name: "Pump Skid Alignment & Base Grouting", progress: 100, status: "Completed", planned_end: "2025-09-20", schedule_variance: 0, baseline_duration: 14, discipline: "Mechanical" },
-            ],
-            "Electrical": [
-              { id: 301, activity_id: "EL-301", name: "11kV Primary Feeder Cable Pulling", progress: 90, status: "In Progress", planned_end: "2025-10-10", schedule_variance: 0, baseline_duration: 20, discipline: "Electrical" },
-              { id: 302, activity_id: "EL-302", name: "Main Switchgear Busduct Terminations", progress: 55, status: "Delayed", planned_end: "2025-11-12", schedule_variance: 18, baseline_duration: 25, discipline: "Electrical" },
-              { id: 303, activity_id: "EL-303", name: "Earthing Grid & Lightning Protection", progress: 100, status: "Completed", planned_end: "2025-09-15", schedule_variance: 0, baseline_duration: 18, discipline: "Electrical" },
-            ],
-            "Piping": [
-              { id: 401, activity_id: "PI-401", name: "High Pressure Steam Header Welding", progress: 65, status: "In Progress", planned_end: "2025-11-25", schedule_variance: 8, baseline_duration: 35, discipline: "Piping" },
-              { id: 402, activity_id: "PI-402", name: "Hydrostatic Testing & NDT Inspection", progress: 20, status: "Planned", planned_end: "2025-12-10", schedule_variance: 0, baseline_duration: 15, discipline: "Piping" },
-            ],
-          };
-
-          for (const [disc, acts] of Object.entries(sampleDisciplines)) {
-            formatted[disc] = acts;
-            allActs.push(...acts);
-          }
-        }
+        // No mock data injected here anymore!
+        // We rely entirely on actual backend data.
 
         formatted["All Disciplines"] = allActs;
 

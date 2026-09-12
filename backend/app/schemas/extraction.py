@@ -12,6 +12,8 @@ class ExtractionResponse(BaseModel):
     matched_activity_description: str
     extracted_start: Optional[date]
     extracted_end: Optional[date]
+    extracted_progress: Optional[float] = None
+    extracted_discipline: Optional[str] = None
     confidence_score: float
     message: str
 
@@ -22,7 +24,10 @@ class BulkExtractionItem(BaseModel):
     end: Optional[str] = None
     progress: float
     confidence: int # Percentage 0-100 for frontend
+    discipline: Optional[str] = None  # WBS/discipline from matched baseline activity
+    source_text: Optional[str] = None  # Raw text snippet that was extracted
 
 class BulkExtractionResponse(BaseModel):
     items: list[BulkExtractionItem]
     message: str
+

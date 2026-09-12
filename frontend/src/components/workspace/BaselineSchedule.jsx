@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { CheckCircle2, AlertTriangle, XCircle, Clock, Link as LinkIcon } from "lucide-react";
-import { fetchActivities } from "@/lib/api";
+import { useState, useEffect, useMemo } from "react";
+import { CheckCircle2, AlertTriangle, XCircle, Clock, Link as LinkIcon, Columns, PenLine, Check } from "lucide-react";
+import { fetchActivities, updateActivity } from "@/lib/api";
 
 /* ─── Status badge config ──────────────────────────────────────────────────── */
 const STATUS_CONFIG = {
@@ -57,6 +57,11 @@ export default function BaselineSchedule({ projectId }) {
   const [activeDiscipline, setActiveDiscipline] = useState("All Disciplines");
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
+  
+  // Inline editing state
+  const [editingRowId, setEditingRowId] = useState(null);
+  const [editForm, setEditForm] = useState({ actual_start: "", actual_end: "" });
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const loadActivities = async () => {
@@ -72,11 +77,14 @@ export default function BaselineSchedule({ projectId }) {
               id: a.id,
               activity_id: a.activity_id,
               task: a.description,
-              start: a.planned_start,
-              end: a.planned_end,
+              planned_start: a.planned_start,
+              planned_end: a.planned_end,
+              actual_start: a.actual_start,
+              actual_end: a.actual_end,
               duration: a.baseline_duration ? `${a.baseline_duration} days` : "-",
               status: a.status || "On Track",
               discipline: discipline,
+              extra_metadata: a.extra_metadata || {},
             });
           });
         }
@@ -95,9 +103,72 @@ export default function BaselineSchedule({ projectId }) {
   const tabs = ["All Disciplines", ...uniqueDisciplines];
 
   // Filter data
-  const filteredData = activeDiscipline === "All Disciplines"
-    ? activities
-    : activities.filter((item) => item.discipline === activeDiscipline);
+  const filteredData =
+    activeDiscipline === "All Disciplines"
+      ? activities
+      : activities.filter((item) => item.discipline === activeDiscipline);
+
+  // Extract unique dynamic columns from extra_metadata
+  const dynamicColumns = useMemo(() => {
+    const cols = new Set();
+    activities.forEach(act => {
+      if (act.extra_metadata) {
+        Object.keys(act.extra_metadata).forEach(k => cols.add(k));
+      }
+    });
+    return Array.from(cols).sort();
+  }, [activities]);
+
+  const [visibleCols, setVisibleCols] = useState({});
+
+  useEffect(() => {
+    setVisibleCols(prev => {
+      const next = { ...prev };
+      let changed = false;
+      dynamicColumns.forEach(c => {
+         if (next[c] === undefined) {
+            next[c] = true; // default visible
+            changed = true;
+         }
+      });
+      return changed ? next : prev;
+    });
+  }, [dynamicColumns]);
+
+  const handleEditClick = (row) => {
+    setEditingRowId(row.id);
+    setEditForm({
+      actual_start: row.actual_start || "",
+      actual_end: row.actual_end || "",
+    });
+  };
+
+  const handleSaveClick = async (row) => {
+    try {
+      setIsSaving(true);
+      await updateActivity(projectId, row.id, {
+        actual_start: editForm.actual_start || null,
+        actual_end: editForm.actual_end || null,
+      });
+      // Update local state to reflect changes instantly
+      setActivities(prev => prev.map(a => {
+        if (a.id === row.id) {
+          return {
+            ...a,
+            actual_start: editForm.actual_start || null,
+            actual_end: editForm.actual_end || null
+          };
+        }
+        return a;
+      }));
+      setEditingRowId(null);
+    } catch (e) {
+      console.error("Failed to update activity", e);
+      alert("Failed to update activity dates.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   // Calculate metrics
   const totalActivities = filteredData.length;
@@ -107,7 +178,7 @@ export default function BaselineSchedule({ projectId }) {
   let expectedCompletion = "-";
   if (filteredData.length > 0) {
     const endDates = filteredData
-      .map(item => item.end ? new Date(item.end).getTime() : 0)
+      .map(item => item.planned_end ? new Date(item.planned_end).getTime() : 0)
       .filter(t => t > 0);
     if (endDates.length > 0) {
       expectedCompletion = formatDate(new Date(Math.max(...endDates)).toISOString());
@@ -117,26 +188,53 @@ export default function BaselineSchedule({ projectId }) {
   return (
     <div className="flex flex-col h-full w-full bg-[var(--ib-surface-page)] overflow-hidden">
       {/* ── Secondary Navbar ── */}
-      <div className="bg-white dark:bg-[#1A1A1A] border-b border-[var(--ib-navy)]/10 dark:border-white/10 px-5 sm:px-8 py-3 flex items-center gap-2 overflow-x-auto flex-shrink-0 hide-scrollbar">
-        {tabs.map((tab) => {
-          const isActive = activeDiscipline === tab;
-          return (
-            <button
-              key={tab}
-              onClick={() => setActiveDiscipline(tab)}
-              className={`
-                px-5 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ib-accent)]
-                ${isActive
-                  ? "bg-[var(--ib-navy)] dark:bg-white text-white dark:text-[var(--ib-navy)] shadow-md"
-                  : "bg-transparent text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] hover:bg-[var(--ib-teal-light)] dark:hover:bg-white/5 hover:text-[var(--ib-navy)] dark:hover:text-white"
-                }
-              `}
-            >
-              {tab}
+      <div className="bg-white dark:bg-[#1A1A1A] border-b border-[var(--ib-navy)]/10 dark:border-white/10 px-5 sm:px-8 py-3 flex items-center justify-between gap-4 flex-shrink-0">
+        <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar">
+          {tabs.map((tab) => {
+            const isActive = activeDiscipline === tab;
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveDiscipline(tab)}
+                className={`
+                  px-5 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ib-accent)]
+                  ${isActive
+                    ? "bg-[var(--ib-navy)] dark:bg-white text-white dark:text-[var(--ib-navy)] shadow-md"
+                    : "bg-transparent text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] hover:bg-[var(--ib-teal-light)] dark:hover:bg-white/5 hover:text-[var(--ib-navy)] dark:hover:text-white"
+                  }
+                `}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
+        
+        {dynamicColumns.length > 0 && (
+          <div className="relative group z-10">
+            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--ib-navy)] dark:text-white bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/10 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5 transition-all shadow-sm">
+              <Columns size={15} />
+              <span>Columns</span>
             </button>
-          );
-        })}
+            <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-[#1A1A1A] border border-[var(--ib-navy)]/10 dark:border-gray-800 rounded-xl shadow-[var(--ib-shadow-card)] p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all">
+               <p className="text-[10px] font-semibold px-2 py-1.5 text-[var(--ib-ink-subtle)] uppercase tracking-wider">Extra Columns</p>
+               <div className="max-h-64 overflow-y-auto">
+                 {dynamicColumns.map(col => (
+                    <label key={col} className="flex items-center gap-2.5 px-2 py-2 hover:bg-[var(--ib-teal-light)]/50 dark:hover:bg-white/5 rounded-lg cursor-pointer transition-colors">
+                      <input 
+                         type="checkbox" 
+                         checked={visibleCols[col] || false} 
+                         onChange={(e) => setVisibleCols(p => ({...p, [col]: e.target.checked}))}
+                         className="rounded border-[var(--ib-navy)]/20 dark:border-white/20 text-[var(--ib-accent)] focus:ring-[var(--ib-accent)]"
+                      />
+                      <span className="text-sm font-medium text-[var(--ib-ink)] dark:text-gray-300 truncate">{col}</span>
+                    </label>
+                 ))}
+               </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Main Content Area (Table) ── */}
@@ -182,10 +280,16 @@ export default function BaselineSchedule({ projectId }) {
                       Task Name
                     </th>
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
-                      Start Date
+                      Planned Start
                     </th>
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
-                      End Date
+                      Planned End
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
+                      Actual Start
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
+                      Actual End
                     </th>
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
                       Duration
@@ -193,6 +297,14 @@ export default function BaselineSchedule({ projectId }) {
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
                       Status
                     </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] text-right">
+                      Actions
+                    </th>
+                    {dynamicColumns.map(col => visibleCols[col] && (
+                      <th key={col} className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] truncate max-w-[150px]">
+                        {col}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
 
@@ -225,10 +337,34 @@ export default function BaselineSchedule({ projectId }) {
                             {row.task}
                           </td>
                           <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                            {formatDate(row.start)}
+                            {formatDate(row.planned_start)}
                           </td>
                           <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                            {formatDate(row.end)}
+                            {formatDate(row.planned_end)}
+                          </td>
+                          <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums font-semibold text-[var(--ib-accent)]">
+                            {editingRowId === row.id ? (
+                              <input
+                                type="date"
+                                value={editForm.actual_start}
+                                onChange={(e) => setEditForm({...editForm, actual_start: e.target.value})}
+                                className="px-2 py-1 bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/20 dark:border-white/20 rounded-md outline-none focus:ring-1 focus:ring-[var(--ib-accent)] text-xs font-normal text-[var(--ib-ink)] dark:text-gray-300 w-32"
+                              />
+                            ) : (
+                              formatDate(row.actual_start)
+                            )}
+                          </td>
+                          <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums font-semibold text-[var(--ib-accent)]">
+                            {editingRowId === row.id ? (
+                              <input
+                                type="date"
+                                value={editForm.actual_end}
+                                onChange={(e) => setEditForm({...editForm, actual_end: e.target.value})}
+                                className="px-2 py-1 bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/20 dark:border-white/20 rounded-md outline-none focus:ring-1 focus:ring-[var(--ib-accent)] text-xs font-normal text-[var(--ib-ink)] dark:text-gray-300 w-32"
+                              />
+                            ) : (
+                              formatDate(row.actual_end)
+                            )}
                           </td>
                           <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap">
                             <span className="flex items-center gap-1.5">
@@ -242,6 +378,30 @@ export default function BaselineSchedule({ projectId }) {
                               {row.status}
                             </span>
                           </td>
+                          <td className="px-5 py-4 text-right">
+                            {editingRowId === row.id ? (
+                              <button
+                                onClick={() => handleSaveClick(row)}
+                                disabled={isSaving}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+                              >
+                                {isSaving ? "..." : <><Check size={12} /> Save</>}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleEditClick(row)}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--ib-ink-muted)] hover:text-[var(--ib-accent)] hover:bg-[var(--ib-accent)]/10 transition-colors"
+                                title="Edit Actual Dates"
+                              >
+                                <PenLine size={14} />
+                              </button>
+                            )}
+                          </td>
+                          {dynamicColumns.map(col => visibleCols[col] && (
+                            <td key={col} className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] max-w-[200px] truncate" title={row.extra_metadata[col] || "-"}>
+                              {row.extra_metadata[col] || "-"}
+                            </td>
+                          ))}
                         </tr>
                       );
                     })

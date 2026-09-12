@@ -42,6 +42,8 @@ class Activity(Base):
     baseline_duration = Column(Float, nullable=True)         # Duration (days)
     planned_weightage = Column(Float, nullable=True)         # Weightage/Quantity
     
+    extra_metadata = Column(JSON, nullable=True)             # Stores all other unmapped columns
+    
     description_embedding = Column(Vector(768), nullable=True)
 
     # Actuals & Tracking

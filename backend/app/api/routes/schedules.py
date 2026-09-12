@@ -4,7 +4,7 @@ from typing import List
 from app.db.database import get_db
 from app.db.models import Project, Activity, ScheduleMappingTemplate
 from app.services.schedule_parser import analyze_file, import_with_mapping, auto_import_schedule
-from app.schemas.schedule import AnalyzeResponse, MappingConfig, ProjectCreate, ProjectResponse
+from app.schemas.schedule import AnalyzeResponse, MappingConfig, ProjectCreate, ProjectResponse, ActivityCreate, ActivityResponse, ActivityUpdate
 import json
 
 router = APIRouter()
@@ -44,7 +44,8 @@ async def upload_baseline(
             planned_start=act["planned_start"],
             planned_end=act["planned_end"],
             baseline_duration=act["baseline_duration"],
-            planned_weightage=act["planned_weightage"]
+            planned_weightage=act["planned_weightage"],
+            extra_metadata=act.get("extra_metadata")
         )
         activities_to_insert.append(activity)
         
@@ -105,6 +106,68 @@ def get_project(project_id: int, db: Session = Depends(get_db)):
         description=p.description,
         created_at=p.created_at.isoformat() if p.created_at else None,
         activity_count=act_count
+    )
+
+@router.put("/{project_id}", response_model=ProjectResponse)
+def update_project(project_id: int, payload: ProjectCreate, db: Session = Depends(get_db)):
+    """Update a project's name and description."""
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    p.name = payload.name
+    p.description = payload.description
+    db.commit()
+    db.refresh(p)
+    act_count = db.query(Activity).filter(Activity.project_id == p.id).count()
+    return ProjectResponse(
+        id=p.id,
+        name=p.name,
+        description=p.description,
+        created_at=p.created_at.isoformat() if p.created_at else None,
+        activity_count=act_count
+    )
+
+@router.post("/{project_id}/activities", response_model=ActivityResponse)
+def create_activity(project_id: int, payload: ActivityCreate, db: Session = Depends(get_db)):
+    """
+    Create a new activity under the given project.
+    Used by the Discrepancy Resolution flow when the user adds a brand-new activity.
+    """
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    activity = Activity(
+        project_id=project_id,
+        activity_id=payload.activity_id,
+        description=payload.description,
+        wbs_section=payload.discipline,  # frontend sends 'discipline', stored as wbs_section
+        planned_start=payload.planned_start,
+        planned_end=payload.planned_end,
+        baseline_duration=payload.baseline_duration,
+        cumulative_progress=payload.cumulative_progress or 0.0,
+        status=payload.status or "Planned",
+    )
+    db.add(activity)
+    db.commit()
+    db.refresh(activity)
+
+    return ActivityResponse(
+        id=activity.id,
+        activity_id=activity.activity_id,
+        description=activity.description,
+        wbs_section=activity.wbs_section,
+        planned_start=activity.planned_start,
+        planned_end=activity.planned_end,
+        baseline_duration=activity.baseline_duration,
+        planned_weightage=activity.planned_weightage,
+        project_id=activity.project_id,
+        actual_start=activity.actual_start,
+        actual_end=activity.actual_end,
+        cumulative_progress=activity.cumulative_progress or 0.0,
+        schedule_variance=activity.schedule_variance or 0.0,
+        status=activity.status or "Planned",
+        extra_metadata=activity.extra_metadata,
     )
 
 @router.post("/{project_id}/baseline/analyze", response_model=AnalyzeResponse)
@@ -223,7 +286,41 @@ def get_project_activities(project_id: int, db: Session = Depends(get_db)):
             "cumulative_progress": act.cumulative_progress,
             "schedule_variance": act.schedule_variance,
             "baseline_duration": act.baseline_duration,
-            "status": act.status
+            "status": act.status,
+            "extra_metadata": act.extra_metadata
         })
         
     return grouped
+
+@router.put("/{project_id}/activities/{activity_db_id}", response_model=ActivityResponse)
+def update_activity(project_id: int, activity_db_id: int, payload: ActivityUpdate, db: Session = Depends(get_db)):
+    """Update an individual activity's dates manually."""
+    activity = db.query(Activity).filter(Activity.project_id == project_id, Activity.id == activity_db_id).first()
+    if not activity:
+        raise HTTPException(status_code=404, detail="Activity not found")
+        
+    if payload.actual_start is not None:
+        activity.actual_start = payload.actual_start
+    if payload.actual_end is not None:
+        activity.actual_end = payload.actual_end
+        
+    db.commit()
+    db.refresh(activity)
+    
+    return ActivityResponse(
+        id=activity.id,
+        activity_id=activity.activity_id,
+        description=activity.description,
+        wbs_section=activity.wbs_section,
+        planned_start=activity.planned_start,
+        planned_end=activity.planned_end,
+        baseline_duration=activity.baseline_duration,
+        planned_weightage=activity.planned_weightage,
+        project_id=activity.project_id,
+        actual_start=activity.actual_start,
+        actual_end=activity.actual_end,
+        cumulative_progress=activity.cumulative_progress or 0.0,
+        schedule_variance=activity.schedule_variance or 0.0,
+        status=activity.status or "Planned",
+        extra_metadata=activity.extra_metadata,
+    )

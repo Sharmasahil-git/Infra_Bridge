@@ -19,7 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-import { extractProgressFromFile, saveBulkProgress, fetchActivities } from "@/lib/api";
+import { extractProgressFromFile, extractProgressFromText, saveBulkProgress, fetchActivities } from "@/lib/api";
 import RejectedResolutionView from "@/components/workspace/RejectedResolutionView";
 
 const HIGH_CONFIDENCE_THRESHOLD = 85;
@@ -163,15 +163,67 @@ export default function UpdateProgress({ projectId }) {
   };
 
   /* ── chat handler ── */
-  const handleChatSend = () => {
+  const handleChatSend = async () => {
     if (!chatInput.trim()) return;
-    const userMsg = { role: "user", text: chatInput };
-    const reply = {
-      role: "assistant",
-      text: `I've noted your update regarding "${chatInput}". Would you like me to apply this to the progress table or flag it for manual review?`,
-    };
-    setChatMessages((prev) => [...prev, userMsg, reply]);
+    const currentInput = chatInput;
+    const userMsg = { role: "user", text: currentInput };
+    
+    // Add user message immediately
+    setChatMessages((prev) => [...prev, userMsg]);
     setChatInput("");
+    
+    // Add temporary thinking message
+    const tempId = Date.now();
+    setChatMessages((prev) => [...prev, { id: tempId, role: "assistant", text: "Thinking...", isTyping: true }]);
+
+    try {
+      const response = await extractProgressFromText(projectId, currentInput);
+      
+      // Remove thinking message
+      setChatMessages((prev) => prev.filter(msg => msg.id !== tempId));
+
+      const replyMsg = {
+        role: "assistant",
+        text: response.message
+      };
+      
+      const manualItem = {
+        uid: `chat-${Date.now()}`,
+        id: response.matched_activity_id,
+        task: response.matched_activity_description || "Unknown Task",
+        discipline: response.extracted_discipline || "General",
+        start: response.extracted_start,
+        end: response.extracted_end,
+        progress: response.extracted_progress ?? 0,
+        confidence: Math.round(response.confidence_score * 100),
+        source_text: `Chat Input: "${currentInput}"`
+      };
+
+      // If low confidence, do NOT push to tableData automatically
+      if (response.confidence_score <= 0.8) {
+        replyMsg.manualItem = manualItem;
+      } else {
+        // High confidence: push directly to table data
+        setTableData(prev => {
+          // ensure we don't add duplicate uids, though unlikely with Date.now()
+          return [...prev, manualItem];
+        });
+        setExtracted(true);
+      }
+      
+      setChatMessages((prev) => [...prev, replyMsg]);
+
+    } catch (err) {
+      // Remove thinking message
+      setChatMessages((prev) => prev.filter(msg => msg.id !== tempId));
+      setChatMessages((prev) => [...prev, { role: "assistant", text: `Error: ${err.message || "Failed to process chat update."}` }]);
+    }
+  };
+
+  const handleManualReview = (manualItem) => {
+    setTableData(prev => [...prev, manualItem]);
+    setExtracted(true);
+    setActivePanel(null); // Return to main table view
   };
 
   /* ── empty state ── */
@@ -193,6 +245,7 @@ export default function UpdateProgress({ projectId }) {
         chatInput={chatInput}
         setChatInput={setChatInput}
         handleChatSend={handleChatSend}
+        handleManualReview={handleManualReview}
       >
         <EmptyState onUpload={() => setActivePanel("upload")} onLoadSample={handleLoadSampleData} />
       </Layout>
@@ -218,6 +271,7 @@ export default function UpdateProgress({ projectId }) {
         chatInput={chatInput}
         setChatInput={setChatInput}
         handleChatSend={handleChatSend}
+        handleManualReview={handleManualReview}
       >
         <ExtractingState />
       </Layout>
@@ -242,6 +296,7 @@ export default function UpdateProgress({ projectId }) {
       chatInput={chatInput}
       setChatInput={setChatInput}
       handleChatSend={handleChatSend}
+      handleManualReview={handleManualReview}
     >
       <ProgressTable
         data={tableData}
@@ -274,6 +329,7 @@ function Layout({
   chatInput,
   setChatInput,
   handleChatSend,
+  handleManualReview,
 }) {
   const tools = [
     { key: "upload", icon: UploadCloud, label: "Upload Files", desc: "Reports & documents" },
@@ -358,6 +414,7 @@ function Layout({
                 input={chatInput}
                 setInput={setChatInput}
                 onSend={handleChatSend}
+                onManualReview={handleManualReview}
               />
             )}
           </div>
@@ -481,7 +538,7 @@ function VoicePanel({ isRecording, toggleRecording, voiceNote }) {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Chat Panel                                                                */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-function ChatPanel({ messages, input, setInput, onSend }) {
+function ChatPanel({ messages, input, setInput, onSend, onManualReview }) {
   return (
     <div className="flex flex-col h-full gap-3" style={{ minHeight: "360px" }}>
       {/* Messages */}
@@ -501,6 +558,14 @@ function ChatPanel({ messages, input, setInput, onSend }) {
               `}
             >
               {msg.text}
+              {msg.manualItem && (
+                 <button 
+                   onClick={() => onManualReview(msg.manualItem)}
+                   className="mt-2 w-full py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[var(--ib-navy)] hover:bg-[var(--ib-navy)]/80 transition-colors shadow-sm"
+                 >
+                   Review Manually
+                 </button>
+              )}
             </div>
           </div>
         ))}
@@ -1117,19 +1182,25 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                 </div>
                 <div>
                   <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
-                    Start Date
+                    Actual Start Date
                   </p>
-                  <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">
-                    {reviewRow.start || "-"}
-                  </p>
+                  <input
+                    type="date"
+                    value={reviewRow.start || ""}
+                    onChange={(e) => setReviewRow({ ...reviewRow, start: e.target.value })}
+                    className="w-full px-3 py-1.5 text-sm border border-[var(--ib-navy)]/20 dark:border-white/20 rounded-lg bg-transparent text-[var(--ib-ink)] dark:text-gray-300 focus:ring-1 focus:ring-[var(--ib-accent)] outline-none transition-colors"
+                  />
                 </div>
                 <div>
                   <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
-                    End Date
+                    Actual End Date
                   </p>
-                  <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">
-                    {reviewRow.end || "-"}
-                  </p>
+                  <input
+                    type="date"
+                    value={reviewRow.end || ""}
+                    onChange={(e) => setReviewRow({ ...reviewRow, end: e.target.value })}
+                    className="w-full px-3 py-1.5 text-sm border border-[var(--ib-navy)]/20 dark:border-white/20 rounded-lg bg-transparent text-[var(--ib-ink)] dark:text-gray-300 focus:ring-1 focus:ring-[var(--ib-accent)] outline-none transition-colors"
+                  />
                 </div>
                 <div className="col-span-2">
                   <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
@@ -1188,6 +1259,17 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                 onClick={() => {
                   const rowKey = reviewRow.uid || reviewRow.id;
                   setManualRows((prev) => [...new Set([...prev, rowKey])]);
+                  
+                  const updated = currentData.map((r) => {
+                    const rk = r.uid || r.id;
+                    if (rk === rowKey) {
+                      return { ...r, start: reviewRow.start, end: reviewRow.end };
+                    }
+                    return r;
+                  });
+                  setCurrentData(updated);
+                  if (onDataChange) onDataChange(updated);
+                  
                   setReviewRow(null);
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-2"

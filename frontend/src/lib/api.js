@@ -92,6 +92,19 @@ export async function uploadBaseline(projectId, file) {
   return res.json();
 }
 
+export async function extractProgressFromText(projectId, text) {
+  const res = await fetch(`${API_BASE_URL}/api/extraction/extract/${projectId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ text, source: "chat" })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to extract progress from chat");
+  }
+  return res.json();
+}
+
 export async function extractProgressFromFile(projectId, file) {
   const formData = new FormData();
   formData.append("file", file);
@@ -180,6 +193,25 @@ export async function createActivity(projectId, activityData) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || "Failed to create activity");
+  }
+  return res.json();
+}
+
+/**
+ * Update an existing activity in the project baseline schedule
+ */
+export async function updateActivity(projectId, activityId, activityData) {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/activities/${activityId}`, {
+    method: "PUT",
+    headers: {
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(activityData)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to update activity");
   }
   return res.json();
 }

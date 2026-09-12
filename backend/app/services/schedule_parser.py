@@ -40,6 +40,18 @@ def import_with_mapping(file_content: bytes, filename: str, mapping: MappingConf
         df.columns = [str(c).strip() for c in df.columns]
         
         activities = []
+        
+        mapped_cols = {
+            mapping.activity_id,
+            mapping.description,
+            mapping.wbs_section,
+            mapping.planned_start,
+            mapping.planned_end,
+            mapping.baseline_duration,
+            mapping.planned_weightage
+        }
+        mapped_cols = {c for c in mapped_cols if c}
+        
         for _, row in df.iterrows():
             # Mandatory fields
             act_id = row.get(mapping.activity_id) if mapping.activity_id in df.columns else None
@@ -72,14 +84,22 @@ def import_with_mapping(file_content: bytes, filename: str, mapping: MappingConf
                 parsed_weight = float(weightage) if not pd.isna(weightage) and weightage != "" else None
             except: parsed_weight = None
 
+            extra_metadata = {}
+            for col in df.columns:
+                if col not in mapped_cols:
+                    val = row.get(col)
+                    if not pd.isna(val):
+                        extra_metadata[col] = str(val) if not isinstance(val, (int, float, str, bool)) else val
+
             activities.append({
                 "activity_id": str(act_id),
                 "description": str(desc),
-                "wbs_section": str(wbs) if not pd.isna(wbs) else None,
+                "wbs_section": str(wbs).strip() if not pd.isna(wbs) and str(wbs).strip() else None,
                 "planned_start": parsed_start,
                 "planned_end": parsed_end,
                 "baseline_duration": parsed_dur,
-                "planned_weightage": parsed_weight
+                "planned_weightage": parsed_weight,
+                "extra_metadata": extra_metadata if extra_metadata else None
             })
             
         return activities
@@ -110,7 +130,7 @@ def auto_detect_columns(df: pd.DataFrame) -> dict:
     ]) or (cols[1] if len(cols) > 1 else (cols[0] if cols else "description"))
 
     wbs_col = find_match([
-        "wbs", "wbs name", "wbs path", "wbs code", "wbs section", "section", "phase", "summary", "category", "work package"
+        "discipline", "wbs", "wbs name", "wbs path", "wbs code", "wbs section", "section", "phase", "summary", "category", "work package"
     ])
 
     start_col = find_match([

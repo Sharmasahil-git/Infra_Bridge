@@ -69,6 +69,8 @@ export default function RejectedResolutionView({
     description: rejectedRow?.task || "",
     planned_start: rejectedRow?.start || new Date().toISOString().split("T")[0],
     planned_end: rejectedRow?.end || "",
+    actual_start: rejectedRow?.start || "",
+    actual_end: rejectedRow?.end || "",
     baseline_duration: 14,
     cumulative_progress: rejectedRow?.progress ?? 0,
   });
@@ -115,6 +117,8 @@ export default function RejectedResolutionView({
         discipline: discipline, // Strictly assigned to the concern discipline
         planned_start: newActivityForm.planned_start || null,
         planned_end: newActivityForm.planned_end || null,
+        actual_start: newActivityForm.actual_start || null,
+        actual_end: newActivityForm.actual_end || null,
         baseline_duration: parseFloat(newActivityForm.baseline_duration) || 0,
         cumulative_progress: parseFloat(newActivityForm.cumulative_progress) || 0,
         status: "In Progress",
@@ -602,6 +606,32 @@ export default function RejectedResolutionView({
                       setNewActivityForm({ ...newActivityForm, planned_end: e.target.value })
                     }
                     className="w-full px-2.5 py-2 rounded-xl text-xs bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/15 dark:border-white/15 focus:outline-none focus:ring-2 focus:ring-[var(--ib-accent)] text-[var(--ib-ink)] dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1.5">
+                    Actual Start
+                  </label>
+                  <input
+                    type="date"
+                    value={newActivityForm.actual_start}
+                    onChange={(e) =>
+                      setNewActivityForm({ ...newActivityForm, actual_start: e.target.value })
+                    }
+                    className="w-full px-2.5 py-2 rounded-xl text-xs bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/15 dark:border-white/15 focus:outline-none focus:ring-[var(--ib-accent)] text-[var(--ib-ink)] dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1.5">
+                    Actual End
+                  </label>
+                  <input
+                    type="date"
+                    value={newActivityForm.actual_end}
+                    onChange={(e) =>
+                      setNewActivityForm({ ...newActivityForm, actual_end: e.target.value })
+                    }
+                    className="w-full px-2.5 py-2 rounded-xl text-xs bg-white dark:bg-[#111827] border border-[var(--ib-navy)]/15 dark:border-white/15 focus:outline-none focus:ring-[var(--ib-accent)] text-[var(--ib-ink)] dark:text-white"
                   />
                 </div>
                 <div>

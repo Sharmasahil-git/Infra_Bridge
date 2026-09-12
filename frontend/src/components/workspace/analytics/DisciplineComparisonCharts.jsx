@@ -55,7 +55,7 @@ export default function DisciplineComparisonCharts({ disciplinesData = {}, onSel
         const avgProgress = total > 0 ? Math.round(progressList.reduce((a, b) => a + b, 0) / total) : 0;
 
         const completed = acts.filter((a) => a.status === "Completed" || a.progress >= 100).length;
-        const delayed = acts.filter((a) => a.status === "Delayed" || (a.schedule_variance || 0) > 5).length;
+        const delayed = acts.filter((a) => a.status === "Delayed" || (a.schedule_variance || 0) > 0).length;
         const inProgress = acts.filter(
           (a) =>
             a.status === "In Progress" ||
@@ -63,18 +63,35 @@ export default function DisciplineComparisonCharts({ disciplinesData = {}, onSel
         ).length;
         const planned = Math.max(0, total - completed - inProgress - delayed);
 
-        // Calculate maximum or average delay variance for this discipline
+        // Actual delays
         const delays = acts.map((a) => Math.max(0, a.schedule_variance || 0));
         const maxDelay = delays.length > 0 ? Math.max(...delays) : 0;
-        const avgDelay = total > 0 ? Math.round(delays.reduce((a, b) => a + b, 0) / total) : 0;
-        const delayScore = maxDelay > 0 ? maxDelay : (avgProgress < 50 ? 12 : 4);
+
+        // Try to estimate target progress based on date interpolation
+        let expectedAvgProgress = 0;
+        const today = new Date().getTime();
+        
+        const validActs = acts.filter(a => a.planned_start && a.planned_end);
+        if (validActs.length > 0) {
+          const expectedProgressList = validActs.map(a => {
+             const start = new Date(a.planned_start).getTime();
+             const end = new Date(a.planned_end).getTime();
+             if (today < start) return 0;
+             if (today > end) return 100;
+             return Math.round(((today - start) / (end - start)) * 100);
+          });
+          expectedAvgProgress = Math.round(expectedProgressList.reduce((a, b) => a + b, 0) / validActs.length);
+        } else {
+           // Fallback to actual progress if no dates
+           expectedAvgProgress = avgProgress;
+        }
 
         return {
           discipline: name,
           shortName: name.length > 14 ? name.substring(0, 12) + "…" : name,
           progress: avgProgress,
-          plannedTarget: Math.min(100, avgProgress + 15),
-          delayDays: delayScore,
+          plannedTarget: expectedAvgProgress,
+          delayDays: maxDelay,
           completed,
           inProgress,
           delayed,

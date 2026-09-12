@@ -42,29 +42,40 @@ function CustomTooltip({ active, payload, label, unit = "%" }) {
 }
 
 export default function LevelDrillDownCharts({ discipline, activities = [] }) {
-  // Group activities into logical Levels (Level 1, Level 2, Level 3, Level 4)
+  // Group activities dynamically by Planned Start Month
   const levelData = useMemo(() => {
     if (!activities || activities.length === 0) return [];
 
-    // If activities already have WBS or level field, use it; otherwise segment into 4 tiers
-    const total = activities.length;
-    const tierSize = Math.max(1, Math.ceil(total / 4));
+    // Group activities by month and year of planned_start
+    const groups = {};
+    const noDateGroup = [];
 
-    const tierNames = [
-      "Level 1 - Substructure & Foundation",
-      "Level 2 - Core & Superstructure",
-      "Level 3 - MEP & Enclosure",
-      "Level 4 - Finishing & Handover",
-    ];
-
-    const tiers = [[], [], [], []];
-    activities.forEach((act, idx) => {
-      const tierIndex = Math.min(3, Math.floor(idx / tierSize));
-      tiers[tierIndex].push(act);
+    activities.forEach((act) => {
+      if (act.planned_start) {
+        try {
+          const date = new Date(act.planned_start);
+          const monthYear = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+          if (!groups[monthYear]) {
+            groups[monthYear] = { name: monthYear, acts: [], dateVal: date.getTime() };
+          }
+          groups[monthYear].acts.push(act);
+        } catch (e) {
+          noDateGroup.push(act);
+        }
+      } else {
+        noDateGroup.push(act);
+      }
     });
 
-    return tiers
-      .map((tierActs, i) => {
+    // Sort chronologically
+    const sortedGroups = Object.values(groups).sort((a, b) => a.dateVal - b.dateVal);
+    if (noDateGroup.length > 0) {
+      sortedGroups.push({ name: "Unscheduled", acts: noDateGroup, dateVal: Infinity });
+    }
+
+    return sortedGroups
+      .map((group, i) => {
+        const tierActs = group.acts;
         if (tierActs.length === 0) return null;
 
         const count = tierActs.length;
@@ -72,7 +83,7 @@ export default function LevelDrillDownCharts({ discipline, activities = [] }) {
         const avgProgress = Math.round(progressList.reduce((a, b) => a + b, 0) / count);
 
         const completed = tierActs.filter((a) => a.status === "Completed" || a.progress >= 100).length;
-        const delayed = tierActs.filter((a) => a.status === "Delayed" || (a.schedule_variance || 0) > 5).length;
+        const delayed = tierActs.filter((a) => a.status === "Delayed" || (a.schedule_variance || 0) > 0).length;
         const inProgress = tierActs.filter(
           (a) =>
             a.status === "In Progress" ||
@@ -80,23 +91,42 @@ export default function LevelDrillDownCharts({ discipline, activities = [] }) {
         ).length;
         const planned = Math.max(0, count - completed - inProgress - delayed);
 
+        // Actual delays
         const delays = tierActs.map((a) => Math.max(0, a.schedule_variance || 0));
         const maxDelay = delays.length > 0 ? Math.max(...delays) : 0;
-        const calculatedDelay = maxDelay > 0 ? maxDelay : (avgProgress < 50 ? 10 : 3);
+
+        // Try to estimate target progress (for demo we'll use a simple time-based metric if today > planned_start)
+        let expectedAvgProgress = 0;
+        const today = new Date().getTime();
+        
+        const validActs = tierActs.filter(a => a.planned_start && a.planned_end);
+        if (validActs.length > 0) {
+          const expectedProgressList = validActs.map(a => {
+             const start = new Date(a.planned_start).getTime();
+             const end = new Date(a.planned_end).getTime();
+             if (today < start) return 0;
+             if (today > end) return 100;
+             return Math.round(((today - start) / (end - start)) * 100);
+          });
+          expectedAvgProgress = Math.round(expectedProgressList.reduce((a, b) => a + b, 0) / validActs.length);
+        } else {
+           // Fallback to actual progress if no dates
+           expectedAvgProgress = avgProgress;
+        }
 
         return {
-          level: `L${i + 1}`,
-          levelName: tierNames[i],
-          shortName: `Level ${i + 1}`,
+          level: `Phase ${i + 1}`,
+          levelName: group.name,
+          shortName: group.name,
           progress: avgProgress,
-          plannedTarget: Math.min(100, avgProgress + 12),
-          delayDays: calculatedDelay,
+          plannedTarget: expectedAvgProgress,
+          delayDays: maxDelay,
           completed,
           inProgress,
           delayed,
           planned,
           total: count,
-          duration: tierActs.reduce((acc, curr) => acc + (curr.baseline_duration || 10), 0),
+          duration: tierActs.reduce((acc, curr) => acc + (curr.baseline_duration || 0), 0),
         };
       })
       .filter(Boolean);
