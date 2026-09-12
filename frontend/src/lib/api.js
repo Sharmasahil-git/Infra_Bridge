@@ -34,6 +34,25 @@ export async function createProject(name, description = "") {
 }
 
 /**
+ * Helper to update a project
+ */
+export async function updateProject(projectId, name, description = "") {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    },
+    body: JSON.stringify({ name, description })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to update project");
+  }
+  return res.json();
+}
+
+/**
  * Upload schedule file to analyze headers and preview rows
  */
 export async function analyzeBaseline(projectId, file) {
@@ -142,6 +161,25 @@ export async function fetchActivities(projectId) {
     if (res.status === 404) return {};
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || "Failed to fetch activities");
+  }
+  return res.json();
+}
+
+/**
+ * Create a new activity in the project baseline schedule
+ */
+export async function createActivity(projectId, activityData) {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/activities`, {
+    method: "POST",
+    headers: {
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(activityData)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to create activity");
   }
   return res.json();
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useTheme } from "next-themes";
 import {
   ArrowLeft,
   TrendingUp,
@@ -13,8 +14,11 @@ import {
   Sun,
   LogOut,
   CalendarClock,
+  Edit2,
+  Check,
+  X,
 } from "lucide-react";
-import { useTheme } from "next-themes";
+import { updateProject } from "@/lib/api";
 import UpdateProgress from "@/components/workspace/UpdateProgress";
 import AnalyticsDashboard from "@/components/workspace/AnalyticsDashboard";
 import BaselineSchedule from "@/components/workspace/BaselineSchedule";
@@ -26,16 +30,20 @@ const TABS = [
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
-export default function ProjectDetails({ project, onBack }) {
+export default function ProjectDetails({ project, onBack, onProjectUpdate }) {
   const [activeTab, setActiveTab] = useState("baseline");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const dropdownRef = useRef(null);
 
+  // Inline edit state
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editNameValue, setEditNameValue] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+
   useEffect(() => setMounted(true), []);
 
-  /* Close dropdown on outside click */
   useEffect(() => {
     const handler = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -45,6 +53,42 @@ export default function ProjectDetails({ project, onBack }) {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+
+  const handleEditClick = () => {
+    setEditNameValue(project.name);
+    setIsEditingName(true);
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditingName(false);
+    setEditNameValue("");
+  };
+
+  const handleSaveName = async () => {
+    if (!editNameValue.trim() || editNameValue.trim() === project.name) {
+      setIsEditingName(false);
+      return;
+    }
+    
+    try {
+      setIsUpdating(true);
+      const updatedProject = await updateProject(project.id, editNameValue.trim(), project.description);
+      if (onProjectUpdate) {
+        onProjectUpdate(updatedProject);
+      }
+      setIsEditingName(false);
+    } catch (error) {
+      console.error("Failed to update project name:", error);
+      // Optional: show a toast/error message
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter") handleSaveName();
+    if (e.key === "Escape") handleCancelEdit();
+  };
 
   return (
     <div className="flex flex-col h-screen w-full bg-[var(--ib-surface-page)] overflow-hidden">
@@ -105,9 +149,48 @@ export default function ProjectDetails({ project, onBack }) {
           {/* ── Right: Project name + User avatar ── */}
           <div className="flex items-center gap-4 sm:gap-6">
             {/* Project name */}
-            <h1 className="font-display font-semibold text-base sm:text-lg text-[var(--ib-navy)] dark:text-white truncate max-w-[200px] sm:max-w-xs">
-              {project.name}
-            </h1>
+            {isEditingName ? (
+              <div className="flex items-center gap-2">
+                <input
+                  autoFocus
+                  type="text"
+                  value={editNameValue}
+                  onChange={(e) => setEditNameValue(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  disabled={isUpdating}
+                  className="font-display font-semibold text-base sm:text-lg text-[var(--ib-navy)] dark:text-white bg-transparent border-b border-[var(--ib-accent)] focus:outline-none w-[180px] sm:w-[250px]"
+                />
+                <button
+                  onClick={handleSaveName}
+                  disabled={isUpdating}
+                  className="p-1 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded transition-colors"
+                  aria-label="Save name"
+                >
+                  <Check size={16} />
+                </button>
+                <button
+                  onClick={handleCancelEdit}
+                  disabled={isUpdating}
+                  className="p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
+                  aria-label="Cancel editing"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 group">
+                <h1 className="font-display font-semibold text-base sm:text-lg text-[var(--ib-navy)] dark:text-white truncate max-w-[200px] sm:max-w-xs">
+                  {project.name}
+                </h1>
+                <button
+                  onClick={handleEditClick}
+                  className="p-1 text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--ib-accent)] dark:hover:text-[var(--ib-accent)] transition-all"
+                  aria-label="Edit project name"
+                >
+                  <Edit2 size={14} />
+                </button>
+              </div>
+            )}
 
             {/* User avatar & dropdown */}
             <div className="relative" ref={dropdownRef}>
@@ -174,7 +257,7 @@ export default function ProjectDetails({ project, onBack }) {
       <main className="flex-1 overflow-hidden flex flex-col">
         {activeTab === "baseline" && <div className="flex-1 overflow-hidden"><BaselineSchedule projectId={project.id} /></div>}
         {activeTab === "progress" && <div className="flex-1 overflow-hidden"><UpdateProgress projectId={project.id} /></div>}
-        {activeTab === "analytics" && <div className="flex-1 overflow-hidden"><AnalyticsDashboard projectId={project.id} /></div>}
+        {activeTab === "analytics" && <div className="flex-1 overflow-hidden"><AnalyticsDashboard projectId={project.id} project={project} /></div>}
       </main>
     </div>
   );

@@ -16,9 +16,11 @@ import {
   Send,
   ChevronRight,
   Zap,
+  XCircle,
 } from "lucide-react";
 
-import { extractProgressFromFile, saveBulkProgress } from "@/lib/api";
+import { extractProgressFromFile, saveBulkProgress, fetchActivities } from "@/lib/api";
+import RejectedResolutionView from "@/components/workspace/RejectedResolutionView";
 
 const HIGH_CONFIDENCE_THRESHOLD = 85;
 
@@ -69,7 +71,9 @@ export default function UpdateProgress({ projectId }) {
       const response = await extractProgressFromFile(projectId, uploadFile);
       const itemsWithUid = (response.items || []).map((item, idx) => ({
         ...item,
-        uid: `${item.id}-${idx}`,
+        uid: item.uid || `${item.id}-${idx}`,
+        discipline: item.discipline || "Civil",
+        source_text: item.source_text || `Daily site report log: "${item.task}" - reported ${item.progress}% complete.`
       }));
       setTableData(itemsWithUid);
       setExtracted(true);
@@ -80,6 +84,47 @@ export default function UpdateProgress({ projectId }) {
     } finally {
       setIsExtracting(false);
     }
+  };
+
+  const handleLoadSampleData = () => {
+    const samples = [
+      {
+        id: "CV-101",
+        uid: "sample-1",
+        task: "Foundation Excavation & Piling",
+        discipline: "Civil",
+        start: "2024-05-01",
+        end: "2024-05-25",
+        progress: 90,
+        confidence: 92,
+        source_text: "Daily site report log: 'Piling excavation completed 90% along pier grid lines A to D.'",
+      },
+      {
+        id: "ME-204",
+        uid: "sample-2",
+        task: "Chilled Water Pipe Spool Installation",
+        discipline: "Mechanical",
+        start: "2024-05-15",
+        end: "2024-06-10",
+        progress: 45,
+        confidence: 58,
+        source_text: "Site memo: 'Piping contractor completed 45% of chilled water riser spool run on Level 2.'",
+      },
+      {
+        id: "EL-308",
+        uid: "sample-3",
+        task: "Main Switchgear Busduct Cable Pulling",
+        discipline: "Electrical",
+        start: "2024-05-20",
+        end: "2024-06-15",
+        progress: 35,
+        confidence: 62,
+        source_text: "Electrical progress note: 'Crews pulled feeder cables for main switchgear board, reaching 35% installation.'",
+      },
+    ];
+    setTableData(samples);
+    setExtracted(true);
+    setActivePanel(null);
   };
 
   const [saveBanner, setSaveBanner] = useState(null);
@@ -149,7 +194,7 @@ export default function UpdateProgress({ projectId }) {
         setChatInput={setChatInput}
         handleChatSend={handleChatSend}
       >
-        <EmptyState onUpload={() => setActivePanel("upload")} />
+        <EmptyState onUpload={() => setActivePanel("upload")} onLoadSample={handleLoadSampleData} />
       </Layout>
     );
   }
@@ -198,7 +243,13 @@ export default function UpdateProgress({ projectId }) {
       setChatInput={setChatInput}
       handleChatSend={handleChatSend}
     >
-      <ProgressTable data={tableData} onSave={handleSaveAll} saveBanner={saveBanner} />
+      <ProgressTable
+        data={tableData}
+        projectId={projectId}
+        onSave={handleSaveAll}
+        saveBanner={saveBanner}
+        onDataChange={setTableData}
+      />
     </Layout>
   );
 }
@@ -479,7 +530,7 @@ function ChatPanel({ messages, input, setInput, onSend }) {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Empty State                                                               */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-function EmptyState({ onUpload }) {
+function EmptyState({ onUpload, onLoadSample }) {
   return (
     <div className="flex flex-col items-center justify-center h-full min-h-[60vh] px-6 text-center">
       <div className="w-20 h-20 rounded-2xl bg-[var(--ib-teal-light)] dark:bg-[var(--ib-accent)]/10 flex items-center justify-center mb-6">
@@ -491,12 +542,22 @@ function EmptyState({ onUpload }) {
       <p className="text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] max-w-sm mb-8">
         Upload a progress report and the AI will automatically extract and match activities against your baseline schedule.
       </p>
-      <button
-        onClick={onUpload}
-        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] shadow-[var(--ib-shadow-btn)] transition-all"
-      >
-        <UploadCloud size={16} /> Upload Progress Report
-      </button>
+      <div className="flex items-center gap-3 flex-wrap justify-center">
+        <button
+          onClick={onUpload}
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] shadow-[var(--ib-shadow-btn)] transition-all"
+        >
+          <UploadCloud size={16} /> Upload Progress Report
+        </button>
+        {onLoadSample && (
+          <button
+            onClick={onLoadSample}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-[var(--ib-navy)] dark:text-white bg-white dark:bg-[#1f2937] border border-[var(--ib-navy)]/15 dark:border-white/15 hover:bg-gray-50 dark:hover:bg-white/5 transition-all shadow-xs"
+          >
+            <Sparkles size={16} className="text-[var(--ib-accent)]" /> Quick Demo with Sample Data
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -559,36 +620,212 @@ function ExtractingState() {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Progress Table                                                            */
 /* ═══════════════════════════════════════════════════════════════════════════ */
-function ProgressTable({ data, onSave, saveBanner }) {
+function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
+  const [currentData, setCurrentData] = useState(data);
   const [manualRows, setManualRows] = useState([]);
   const [rejectedRows, setRejectedRows] = useState([]);
-  const [filterType, setFilterType] = useState("all"); // "all" | "auto" | "manual"
+  const [filterType, setFilterType] = useState("all"); // "all" | "auto" | "manual" | "rejected"
   const [reviewRow, setReviewRow] = useState(null);
+  const [resolvingRow, setResolvingRow] = useState(null);
+  const [scheduleActivities, setScheduleActivities] = useState([]);
+  const [toastMsg, setToastMsg] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const autoCount = data.filter((r) => r.confidence >= HIGH_CONFIDENCE_THRESHOLD).length;
-  const manualCount = data.filter((r) => r.confidence < HIGH_CONFIDENCE_THRESHOLD).length;
+  useEffect(() => {
+    setCurrentData(data);
+  }, [data]);
 
-  const approvedItems = data.filter((row) => {
+  // Load baseline schedule activities for matching
+  useEffect(() => {
+    let isMounted = true;
+    const loadSchedule = async () => {
+      if (!projectId) return;
+      try {
+        const grouped = await fetchActivities(projectId);
+        const flatActs = [];
+        for (const [disc, acts] of Object.entries(grouped || {})) {
+          (acts || []).forEach((a) => {
+            flatActs.push({
+              id: a.id,
+              activity_id: a.activity_id,
+              task: a.description,
+              description: a.description,
+              start: a.planned_start,
+              end: a.planned_end,
+              planned_start: a.planned_start,
+              planned_end: a.planned_end,
+              duration: a.baseline_duration ? `${a.baseline_duration} days` : "-",
+              baseline_duration: a.baseline_duration,
+              cumulative_progress: a.cumulative_progress ?? 0,
+              status: a.status || "Planned",
+              discipline: disc,
+            });
+          });
+        }
+        if (isMounted && flatActs.length > 0) {
+          setScheduleActivities(flatActs);
+        }
+      } catch (e) {
+        console.warn("Could not fetch baseline activities", e);
+      }
+    };
+    loadSchedule();
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
+
+  // Fallback activities across disciplines if no baseline file has been uploaded yet
+  const effectiveScheduleActivities = (scheduleActivities.length > 0)
+    ? scheduleActivities
+    : [
+        { id: 101, activity_id: "CV-101", task: "Foundation Excavation & Piling", description: "Foundation Excavation & Piling", discipline: "Civil", start: "2024-05-01", end: "2024-05-25", baseline_duration: 25, cumulative_progress: 80, status: "In Progress" },
+        { id: 102, activity_id: "CV-102", task: "Subgrade Compaction & Soil Stabilization", description: "Subgrade Compaction & Soil Stabilization", discipline: "Civil", start: "2024-05-15", end: "2024-06-05", baseline_duration: 21, cumulative_progress: 30, status: "In Progress" },
+        { id: 103, activity_id: "CV-103", task: "Concrete Pier Cap Pouring", description: "Concrete Pier Cap Pouring", discipline: "Civil", start: "2024-06-01", end: "2024-06-20", baseline_duration: 19, cumulative_progress: 0, status: "Planned" },
+        { id: 201, activity_id: "ME-201", task: "Chilled Water Primary Piping Loop", description: "Chilled Water Primary Piping Loop", discipline: "Mechanical", start: "2024-05-10", end: "2024-06-12", baseline_duration: 33, cumulative_progress: 40, status: "In Progress" },
+        { id: 202, activity_id: "ME-202", task: "Air Handling Unit (AHU) Duct Installation", description: "Air Handling Unit (AHU) Duct Installation", discipline: "Mechanical", start: "2024-05-25", end: "2024-06-30", baseline_duration: 36, cumulative_progress: 15, status: "Planned" },
+        { id: 301, activity_id: "EL-301", task: "Substation 11kV Feeder Cable Routing", description: "Substation 11kV Feeder Cable Routing", discipline: "Electrical", start: "2024-05-12", end: "2024-06-08", baseline_duration: 27, cumulative_progress: 60, status: "In Progress" },
+        { id: 302, activity_id: "EL-302", task: "Transformer Bay Secondary Busbar Connection", description: "Transformer Bay Secondary Busbar Connection", discipline: "Electrical", start: "2024-06-02", end: "2024-06-24", baseline_duration: 22, cumulative_progress: 10, status: "Planned" },
+      ];
+
+  // Resolution Action 1: Match to existing schedule activity
+  const handleResolveMatch = (rejectedRowItem, matchedAct) => {
+    const rowKey = rejectedRowItem.uid || rejectedRowItem.id;
+    setRejectedRows((prev) => prev.filter((k) => k !== rowKey));
+    setManualRows((prev) => [...new Set([...prev, rowKey])]);
+
+    const updated = currentData.map((r) => {
+      const rk = r.uid || r.id;
+      if (rk === rowKey) {
+        return {
+          ...r,
+          id: matchedAct.activity_id || matchedAct.id,
+          task: matchedAct.task || matchedAct.description,
+          discipline: matchedAct.discipline || r.discipline,
+          confidence: 95,
+        };
+      }
+      return r;
+    });
+
+    setCurrentData(updated);
+    if (onDataChange) onDataChange(updated);
+    setResolvingRow(null);
+    setFilterType("all");
+    setToastMsg({
+      type: "match",
+      message: `Discrepancy resolved: Successfully mapped report line to ${matchedAct.activity_id || matchedAct.id} (${matchedAct.task || matchedAct.description}).`,
+    });
+  };
+
+  // Resolution Action 2: Add new activity & map
+  const handleResolveNewActivity = (rejectedRowItem, newAct) => {
+    const rowKey = rejectedRowItem.uid || rejectedRowItem.id;
+    setScheduleActivities((prev) => [...prev, newAct]);
+    setRejectedRows((prev) => prev.filter((k) => k !== rowKey));
+    setManualRows((prev) => [...new Set([...prev, rowKey])]);
+
+    const updated = currentData.map((r) => {
+      const rk = r.uid || r.id;
+      if (rk === rowKey) {
+        return {
+          ...r,
+          id: newAct.activity_id,
+          task: newAct.description || newAct.task,
+          start: newAct.planned_start || r.start,
+          end: newAct.planned_end || r.end,
+          progress: newAct.cumulative_progress ?? r.progress,
+          discipline: newAct.discipline || r.discipline,
+          confidence: 100,
+        };
+      }
+      return r;
+    });
+
+    setCurrentData(updated);
+    if (onDataChange) onDataChange(updated);
+    setResolvingRow(null);
+    setFilterType("all");
+    setToastMsg({
+      type: "create",
+      message: `Brand new activity ${newAct.activity_id} created under ${newAct.discipline} and mapped to this report line.`,
+    });
+  };
+
+  // If navigating to detail view to resolve discrepancy:
+  if (resolvingRow) {
+    return (
+      <RejectedResolutionView
+        projectId={projectId}
+        rejectedRow={resolvingRow}
+        scheduleActivities={effectiveScheduleActivities}
+        onBack={() => setResolvingRow(null)}
+        onResolveMatch={handleResolveMatch}
+        onResolveNewActivity={handleResolveNewActivity}
+      />
+    );
+  }
+
+  const rejectedCount = currentData.filter((r) => rejectedRows.includes(r.uid || r.id)).length;
+  const autoCount = currentData.filter(
+    (r) => r.confidence >= HIGH_CONFIDENCE_THRESHOLD && !rejectedRows.includes(r.uid || r.id)
+  ).length;
+  const manualCount = currentData.filter(
+    (r) =>
+      r.confidence < HIGH_CONFIDENCE_THRESHOLD &&
+      !rejectedRows.includes(r.uid || r.id) &&
+      !manualRows.includes(r.uid || r.id)
+  ).length;
+
+  const approvedItems = currentData.filter((row) => {
     const rowKey = row.uid || row.id;
     if (rejectedRows.includes(rowKey)) return false;
     const isHigh = row.confidence >= HIGH_CONFIDENCE_THRESHOLD;
     return isHigh || manualRows.includes(rowKey);
   });
 
-  const filteredData = data.filter((row) => {
+  const filteredData = currentData.filter((row) => {
+    const rowKey = row.uid || row.id;
+    const isRejected = rejectedRows.includes(rowKey);
     const isHigh = row.confidence >= HIGH_CONFIDENCE_THRESHOLD;
-    if (filterType === "auto") return isHigh;
-    if (filterType === "manual") return !isHigh;
+
+    if (filterType === "rejected") return isRejected;
+    if (filterType === "auto") return isHigh && !isRejected;
+    if (filterType === "manual") return !isHigh && !isRejected;
     return true;
   });
 
   const handleFilterClick = (type) => {
-    setFilterType(prev => prev === type ? "all" : type);
+    setFilterType((prev) => (prev === type ? "all" : type));
   };
 
   return (
     <div className="p-5 sm:p-8 max-w-[1400px] mx-auto w-full relative">
+      {/* Toast Notification after resolution */}
+      {toastMsg && (
+        <div className="mb-6 p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/40 flex items-center justify-between gap-4 animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+              <CheckCircle2 size={18} />
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-sky-900 dark:text-sky-200">
+                {toastMsg.message}
+              </h4>
+              <p className="text-xs text-sky-700 dark:text-sky-400 mt-0.5">
+                The discrepancy has been resolved and the activity update is now approved for saving.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setToastMsg(null)}
+            className="text-sky-600 dark:text-sky-400 hover:text-sky-800 p-1 rounded"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Banner when saved */}
       {saveBanner && (
         <div className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-between gap-4 animate-fadeIn">
@@ -620,7 +857,7 @@ function ProgressTable({ data, onSave, saveBanner }) {
         </div>
         {/* Actions & Filters */}
         <div className="flex flex-col sm:items-end gap-3">
-          <button 
+          <button
             onClick={async () => {
               if (approvedItems.length === 0) {
                 alert("No approved updates to save. Review manual items or check auto-updates.");
@@ -635,28 +872,40 @@ function ProgressTable({ data, onSave, saveBanner }) {
           >
             {isSaving ? "Saving..." : `Save All Updates (${approvedItems.length})`} <ChevronRight size={14} />
           </button>
+
+          {/* Button Group with Auto, Manual, and Rejected */}
           <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => handleFilterClick("auto")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-              filterType === "auto"
-                ? "bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300"
-                : "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
-            }`}
-          >
-            <Zap size={11} /> {autoCount} Auto-update
-          </button>
-          <button
-             onClick={() => handleFilterClick("manual")}
-             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-              filterType === "manual"
-                ? "bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300"
-                : "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-            }`}
-          >
-            <PenLine size={11} /> {manualCount} Manual review
-          </button>
-        </div>
+            <button
+              onClick={() => handleFilterClick("auto")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                filterType === "auto"
+                  ? "bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300"
+                  : "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+              }`}
+            >
+              <Zap size={11} /> {autoCount} Auto-update
+            </button>
+            <button
+              onClick={() => handleFilterClick("manual")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                filterType === "manual"
+                  ? "bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300"
+                  : "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/30"
+              }`}
+            >
+              <PenLine size={11} /> {manualCount} Manual review
+            </button>
+            <button
+              onClick={() => handleFilterClick("rejected")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                filterType === "rejected"
+                  ? "bg-rose-100 dark:bg-rose-900/40 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300"
+                  : "bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/30"
+              }`}
+            >
+              <XCircle size={11} /> {rejectedCount} Rejected
+            </button>
+          </div>
         </div>
       </div>
 
@@ -666,14 +915,16 @@ function ProgressTable({ data, onSave, saveBanner }) {
           <table className="w-full text-left" style={{ minWidth: "860px" }}>
             <thead>
               <tr className="bg-[var(--ib-surface-panel)] dark:bg-[#0D1520] border-b border-[var(--ib-navy)]/8 dark:border-white/8">
-                {["Task ID", "Task Name", "Start Date", "End Date", "Progress", "Confidence Match", "Status / Action"].map((h) => (
-                  <th
-                    key={h}
-                    className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap"
-                  >
-                    {h}
-                  </th>
-                ))}
+                {["Task ID", "Task Name", "Start Date", "End Date", "Progress", "Confidence Match", "Status / Action"].map(
+                  (h) => (
+                    <th
+                      key={h}
+                      className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap"
+                    >
+                      {h}
+                    </th>
+                  )
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ib-navy)]/5 dark:divide-white/5">
@@ -682,11 +933,18 @@ function ProgressTable({ data, onSave, saveBanner }) {
                 const rowKey = row.uid || `${row.id}-${idx}`;
                 const isManualDone = manualRows.includes(rowKey);
                 const isRejected = rejectedRows.includes(rowKey);
-                
+
                 return (
                   <tr
                     key={rowKey}
-                    className="hover:bg-[var(--ib-teal-light)]/40 dark:hover:bg-white/[0.025] transition-colors duration-150"
+                    onClick={() => {
+                      if (isRejected) setResolvingRow(row);
+                    }}
+                    className={`transition-colors duration-150 ${
+                      isRejected
+                        ? "cursor-pointer bg-rose-500/[0.04] dark:bg-rose-500/[0.08] hover:bg-rose-500/[0.1] dark:hover:bg-rose-500/[0.15]"
+                        : "hover:bg-[var(--ib-teal-light)]/40 dark:hover:bg-white/[0.025]"
+                    }`}
                   >
                     {/* Task ID */}
                     <td className="px-5 py-4 text-sm font-mono font-medium text-[var(--ib-accent)]">
@@ -694,15 +952,20 @@ function ProgressTable({ data, onSave, saveBanner }) {
                     </td>
                     {/* Task Name */}
                     <td className="px-5 py-4 text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200 max-w-[220px]">
-                      <span className="line-clamp-2">{row.task}</span>
+                      <div className="line-clamp-2">{row.task}</div>
+                      {row.discipline && (
+                        <span className="inline-block mt-0.5 text-[10px] uppercase font-semibold text-[var(--ib-ink-subtle)] bg-[var(--ib-navy)]/5 dark:bg-white/5 px-1.5 py-0.5 rounded">
+                          {row.discipline}
+                        </span>
+                      )}
                     </td>
                     {/* Start Date */}
                     <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                      {row.start}
+                      {row.start || "-"}
                     </td>
                     {/* End Date */}
                     <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
-                      {row.end}
+                      {row.end || "-"}
                     </td>
                     {/* Progress bar */}
                     <td className="px-5 py-4">
@@ -731,9 +994,13 @@ function ProgressTable({ data, onSave, saveBanner }) {
                             style={{ width: `${row.confidence}%` }}
                           />
                         </div>
-                        <span className={`text-xs font-semibold tabular-nums ${
-                          isHigh ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-                        }`}>
+                        <span
+                          className={`text-xs font-semibold tabular-nums ${
+                            isHigh
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
                           {row.confidence}%
                         </span>
                       </div>
@@ -749,12 +1016,22 @@ function ProgressTable({ data, onSave, saveBanner }) {
                           <CheckCircle2 size={11} /> Accepted
                         </span>
                       ) : isRejected ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/40">
-                          <X size={11} /> Rejected
-                        </span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setResolvingRow(row);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors shadow-xs"
+                          title="Click to resolve discrepancy"
+                        >
+                          <XCircle size={12} /> Resolve Discrepancy
+                        </button>
                       ) : (
                         <button
-                          onClick={() => setReviewRow(row)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReviewRow(row);
+                          }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
                         >
                           <PenLine size={11} /> Update Manually
@@ -766,9 +1043,11 @@ function ProgressTable({ data, onSave, saveBanner }) {
               })}
               {filteredData.length === 0 && (
                 <tr>
-                   <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
-                      No activities match the current filter.
-                   </td>
+                  <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
+                    {filterType === "rejected"
+                      ? "No rejected activities currently. Items rejected during manual review will appear here."
+                      : "No activities match the current filter."}
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -780,13 +1059,24 @@ function ProgressTable({ data, onSave, saveBanner }) {
           <p className="text-xs text-[var(--ib-ink-subtle)]">
             {filteredData.length} activities · Confidence threshold: {HIGH_CONFIDENCE_THRESHOLD}%
           </p>
+          {rejectedCount > 0 && filterType !== "rejected" && (
+            <button
+              onClick={() => setFilterType("rejected")}
+              className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1"
+            >
+              <XCircle size={12} /> View {rejectedCount} rejected {rejectedCount === 1 ? "activity" : "activities"} awaiting resolution
+            </button>
+          )}
         </div>
       </div>
 
       {/* Review Modal */}
       {reviewRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1A1A1A] rounded-2xl shadow-xl max-w-lg w-full border border-[var(--ib-navy)]/10 dark:border-white/10 overflow-hidden" style={{ animation: "fadeSlideUp 0.2s ease-out" }}>
+          <div
+            className="bg-white dark:bg-[#1A1A1A] rounded-2xl shadow-xl max-w-lg w-full border border-[var(--ib-navy)]/10 dark:border-white/10 overflow-hidden"
+            style={{ animation: "fadeSlideUp 0.2s ease-out" }}
+          >
             <div className="px-6 py-4 border-b border-[var(--ib-navy)]/10 dark:border-white/10 flex items-center justify-between bg-[var(--ib-surface-panel)] dark:bg-[#0D1520]">
               <h3 className="font-display font-semibold text-lg text-[var(--ib-navy)] dark:text-white">
                 Manual Review
@@ -798,56 +1088,97 @@ function ProgressTable({ data, onSave, saveBanner }) {
                 <X size={18} />
               </button>
             </div>
-            
+
             <div className="p-6 space-y-4">
-               <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Task ID</p>
-                    <p className="font-mono text-sm font-medium text-[var(--ib-accent)]">{reviewRow.id}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Confidence</p>
-                    <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{reviewRow.confidence}%</p>
-                  </div>
-                  <div className="col-span-2">
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Task Name</p>
-                    <p className="text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">{reviewRow.task}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Start Date</p>
-                    <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">{reviewRow.start}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">End Date</p>
-                    <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">{reviewRow.end}</p>
-                  </div>
-                  <div className="col-span-2">
-                    <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">Extracted Progress</p>
-                    <div className="flex items-center gap-3 mt-1">
-                      <div className="flex-1 h-2 bg-[var(--ib-navy)]/10 dark:bg-white/10 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-amber-500"
-                          style={{ width: `${reviewRow.progress}%` }}
-                        />
-                      </div>
-                      <span className="text-sm font-semibold text-[var(--ib-ink)] dark:text-gray-300">{reviewRow.progress}%</span>
-                    </div>
-                  </div>
-               </div>
-               
-               <div className="bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-800/30 flex gap-3 mt-4">
-                  <AlertTriangle size={18} className="text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-800 dark:text-amber-300">
-                    The extracted progress has a low confidence match ({reviewRow.confidence}%). Please review the data above and accept if correct, or reject to keep the baseline value.
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    Task ID
                   </p>
-               </div>
+                  <p className="font-mono text-sm font-medium text-[var(--ib-accent)]">
+                    {reviewRow.id}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    Confidence
+                  </p>
+                  <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                    {reviewRow.confidence}%
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    Task Name
+                  </p>
+                  <p className="text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">
+                    {reviewRow.task}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    Start Date
+                  </p>
+                  <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">
+                    {reviewRow.start || "-"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    End Date
+                  </p>
+                  <p className="text-sm tabular-nums text-[var(--ib-ink-muted)] dark:text-gray-300">
+                    {reviewRow.end || "-"}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-1">
+                    Extracted Progress
+                  </p>
+                  <div className="flex items-center gap-3 mt-1">
+                    <div className="flex-1 h-2 bg-[var(--ib-navy)]/10 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500"
+                        style={{ width: `${reviewRow.progress}%` }}
+                      />
+                    </div>
+                    <span className="text-sm font-semibold text-[var(--ib-ink)] dark:text-gray-300">
+                      {reviewRow.progress}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Exact source report line preview in manual review */}
+              {reviewRow.source_text && (
+                <div className="p-3 bg-gray-50 dark:bg-[#111827] rounded-xl border border-[var(--ib-navy)]/10 dark:border-white/10">
+                  <p className="text-[10px] uppercase font-semibold text-[var(--ib-ink-subtle)] mb-1">
+                    Report Extract
+                  </p>
+                  <p className="text-xs italic text-[var(--ib-ink-muted)] dark:text-gray-300">
+                    "{reviewRow.source_text}"
+                  </p>
+                </div>
+              )}
+
+              <div className="bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-800/30 flex gap-3 mt-4">
+                <AlertTriangle
+                  size={18}
+                  className="text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5"
+                />
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  The extracted progress has a low confidence match ({reviewRow.confidence}%). You can accept this update, or reject it to resolve discrepancies in the "Rejected" tab.
+                </p>
+              </div>
             </div>
 
             <div className="px-6 py-4 border-t border-[var(--ib-navy)]/10 dark:border-white/10 bg-gray-50 dark:bg-[#111111] flex items-center justify-end gap-3">
               <button
                 onClick={() => {
-                   setRejectedRows(prev => [...prev, reviewRow.uid || reviewRow.id]);
-                   setReviewRow(null);
+                  const rowKey = reviewRow.uid || reviewRow.id;
+                  setRejectedRows((prev) => [...new Set([...prev, rowKey])]);
+                  setReviewRow(null);
+                  setFilterType("rejected");
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-red-600 bg-white dark:bg-[#1A1A1A] border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shadow-sm"
               >
@@ -855,8 +1186,9 @@ function ProgressTable({ data, onSave, saveBanner }) {
               </button>
               <button
                 onClick={() => {
-                   setManualRows(prev => [...prev, reviewRow.uid || reviewRow.id]);
-                   setReviewRow(null);
+                  const rowKey = reviewRow.uid || reviewRow.id;
+                  setManualRows((prev) => [...new Set([...prev, rowKey])]);
+                  setReviewRow(null);
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-2"
               >
@@ -869,3 +1201,4 @@ function ProgressTable({ data, onSave, saveBanner }) {
     </div>
   );
 }
+

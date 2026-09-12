@@ -66,7 +66,7 @@ export default function BaselineSchedule({ projectId }) {
         
         // Flatten the grouped dictionary
         const flatActs = [];
-        for (const [wbs, acts] of Object.entries(data)) {
+        for (const [discipline, acts] of Object.entries(data)) {
           acts.forEach((a) => {
             flatActs.push({
               id: a.id,
@@ -76,8 +76,7 @@ export default function BaselineSchedule({ projectId }) {
               end: a.planned_end,
               duration: a.baseline_duration ? `${a.baseline_duration} days` : "-",
               status: a.status || "On Track",
-              discipline: wbs,
-              predecessors: "-",
+              discipline: discipline,
             });
           });
         }
@@ -99,6 +98,21 @@ export default function BaselineSchedule({ projectId }) {
   const filteredData = activeDiscipline === "All Disciplines"
     ? activities
     : activities.filter((item) => item.discipline === activeDiscipline);
+
+  // Calculate metrics
+  const totalActivities = filteredData.length;
+  const completedActivities = filteredData.filter(item => item.status === "Completed").length;
+  const inProgressActivities = filteredData.filter(item => item.status === "In Progress").length;
+  
+  let expectedCompletion = "-";
+  if (filteredData.length > 0) {
+    const endDates = filteredData
+      .map(item => item.end ? new Date(item.end).getTime() : 0)
+      .filter(t => t > 0);
+    if (endDates.length > 0) {
+      expectedCompletion = formatDate(new Date(Math.max(...endDates)).toISOString());
+    }
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--ib-surface-page)] overflow-hidden">
@@ -128,17 +142,30 @@ export default function BaselineSchedule({ projectId }) {
       {/* ── Main Content Area (Table) ── */}
       <div className="flex-1 overflow-y-auto p-5 sm:p-8">
         <div className="max-w-[1400px] mx-auto w-full">
-          {/* Section header */}
+          {/* Section header & Metrics */}
           <div className="mb-6">
-            <h2 className="font-display font-semibold text-xl sm:text-2xl text-[var(--ib-navy)] dark:text-white mb-1">
-              Baseline Schedule
+            <h2 className="font-display font-semibold text-xl sm:text-2xl text-[var(--ib-navy)] dark:text-white mb-4">
+              {activeDiscipline === "All Disciplines" ? "Baseline Schedule" : activeDiscipline}
             </h2>
-            <p className="text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-              {activeDiscipline === "All Disciplines" 
-                ? `Uploaded project schedule — ${filteredData.length} activities total.`
-                : `Showing ${filteredData.length} activities for ${activeDiscipline}.`
-              }
-            </p>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-[var(--ib-surface-card)] dark:bg-[#111827] p-4 rounded-xl border border-[var(--ib-navy)]/10 dark:border-white/10 shadow-sm flex flex-col gap-1">
+                <span className="text-sm font-medium text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">Total Activities</span>
+                <span className="text-2xl font-bold text-[var(--ib-navy)] dark:text-white">{totalActivities}</span>
+              </div>
+              <div className="bg-[var(--ib-surface-card)] dark:bg-[#111827] p-4 rounded-xl border border-[var(--ib-navy)]/10 dark:border-white/10 shadow-sm flex flex-col gap-1">
+                <span className="text-sm font-medium text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">Completed</span>
+                <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{completedActivities}</span>
+              </div>
+              <div className="bg-[var(--ib-surface-card)] dark:bg-[#111827] p-4 rounded-xl border border-[var(--ib-navy)]/10 dark:border-white/10 shadow-sm flex flex-col gap-1">
+                <span className="text-sm font-medium text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">In Progress</span>
+                <span className="text-2xl font-bold text-blue-600 dark:text-blue-400">{inProgressActivities}</span>
+              </div>
+              <div className="bg-[var(--ib-surface-card)] dark:bg-[#111827] p-4 rounded-xl border border-[var(--ib-navy)]/10 dark:border-white/10 shadow-sm flex flex-col gap-1">
+                <span className="text-sm font-medium text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">Expected Completion</span>
+                <span className="text-lg font-bold text-[var(--ib-navy)] dark:text-white tabular-nums mt-1">{expectedCompletion}</span>
+              </div>
+            </div>
           </div>
 
           {/* Table container */}
@@ -164,9 +191,6 @@ export default function BaselineSchedule({ projectId }) {
                       Duration
                     </th>
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                      Predecessors
-                    </th>
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
                       Status
                     </th>
                   </tr>
@@ -175,13 +199,13 @@ export default function BaselineSchedule({ projectId }) {
                 <tbody className="divide-y divide-[var(--ib-navy)]/5 dark:divide-white/5">
                   {loading ? (
                     <tr>
-                      <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
+                      <td colSpan="6" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
                         Loading schedule data...
                       </td>
                     </tr>
                   ) : filteredData.length === 0 ? (
                     <tr>
-                      <td colSpan="7" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
+                      <td colSpan="6" className="px-5 py-8 text-center text-sm text-[var(--ib-ink-subtle)]">
                         No activities found for this discipline.
                       </td>
                     </tr>
@@ -210,12 +234,6 @@ export default function BaselineSchedule({ projectId }) {
                             <span className="flex items-center gap-1.5">
                               <Clock size={13} className="opacity-50" />
                               {row.duration}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
-                            <span className="flex items-center gap-1.5 font-mono text-xs bg-[var(--ib-navy)]/5 dark:bg-white/5 px-2 py-1 rounded w-fit">
-                              <LinkIcon size={12} className="opacity-40" />
-                              {row.predecessors}
                             </span>
                           </td>
                           <td className="px-5 py-4">

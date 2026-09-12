@@ -32,12 +32,18 @@ export default function WorkspacePage() {
     setSelectedProject(null);
   };
 
+  const handleProjectUpdate = (updatedProject) => {
+    setSelectedProject(updatedProject);
+    loadProjects();
+  };
+
   /* ── Full-screen Project Details view ── */
   if (selectedProject) {
     return (
       <ProjectDetails
         project={selectedProject}
         onBack={handleBackToWorkspace}
+        onProjectUpdate={handleProjectUpdate}
       />
     );
   }

@@ -114,7 +114,7 @@ export default function TargetUsersSection() {
             ref={headerRef}
             className="max-w-3xl mx-auto text-center mb-8 sm:mb-10 anim-section"
           >
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ib-teal)] dark:text-[#5ECEDB]">
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-orange-500 dark:text-orange-400">
               Who It&apos;s Built For
             </span>
             <h2
@@ -159,7 +159,7 @@ export default function TargetUsersSection() {
                             ? "right-[26%] md:right-[28%] rotate-[28deg]"
                             : "left-[26%] md:left-[28%] -rotate-[28deg]"
                         }
-                        bg-[var(--ib-navy)] dark:bg-[#1A2540]
+                        bg-gray-500 dark:bg-gray-400
                         rounded-sm opacity-70
                         shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)]
                         transition-colors duration-200
@@ -188,12 +188,12 @@ export default function TargetUsersSection() {
                           relative z-20 flex-shrink-0
                           w-14 h-14 sm:w-16 sm:h-16
                           rounded-full
-                          bg-[var(--ib-navy)] dark:bg-[#1A2540]
-                          text-white dark:text-[#8CAFD4]
+                          bg-[#4A4A4A] dark:bg-[#333333]
+                          text-white
                           flex items-center justify-center
-                          shadow-[0_4px_16px_rgba(15,32,64,0.30)]
-                          border-2 border-white dark:border-[#243050]
-                          group-hover:scale-105 group-hover:bg-[var(--ib-navy-hover)]
+                          shadow-[0_4px_16px_rgba(0,0,0,0.15)]
+                          border-2 border-white dark:border-[#4A4A4A]
+                          group-hover:scale-105 group-hover:bg-[#3A3A3A]
                           transition-all duration-200
                         "
                       >
@@ -207,13 +207,13 @@ export default function TargetUsersSection() {
                           h-14 sm:h-16
                           rounded-full
                           border transition-all duration-200
-                          shadow-[0_3px_12px_rgba(15,32,64,0.08)]
-                          group-hover:shadow-[0_8px_28px_rgba(15,32,64,0.18)] dark:group-hover:shadow-[0_8px_28px_rgba(0,0,0,0.4)]
+                          shadow-[0_3px_12px_rgba(0,0,0,0.05)]
+                          group-hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] dark:group-hover:shadow-[0_8px_28px_rgba(0,0,0,0.4)]
                           group-hover:scale-[1.015]
                           ${
                             isLeft
-                              ? "-ml-7 sm:-ml-8 pl-10 sm:pl-12 pr-5 sm:pr-8 text-left bg-gradient-to-r from-[var(--ib-navy)] to-[var(--ib-navy-hover)] border-[var(--ib-navy)]/30 text-white dark:from-[#1A2540] dark:to-[#243050] dark:border-[#2E3D60]/50"
-                              : "-mr-7 sm:-mr-8 pr-10 sm:pr-12 pl-5 sm:pl-8 text-right bg-gradient-to-l from-[var(--ib-teal-light)] to-[#D0EBF0] border-[var(--ib-teal)]/25 text-[var(--ib-navy)] dark:from-[#0D2D33] dark:to-[#132D35] dark:border-[var(--ib-teal)]/20 dark:text-[#8CDDE8]"
+                              ? "-ml-7 sm:-ml-8 pl-10 sm:pl-12 pr-5 sm:pr-8 text-left bg-[#4A4A4A] border-[#4A4A4A]/30 text-white dark:bg-[#333333] dark:border-[#444]/50"
+                              : "-mr-7 sm:-mr-8 pr-10 sm:pr-12 pl-5 sm:pl-8 text-right bg-gradient-to-r from-[#E6E8EA] to-[#FFE8DA] border-orange-200/50 text-[#111] dark:from-[#222] dark:to-[#332211] dark:border-orange-500/20 dark:text-[#EEE]"
                           }
                         `}
                       >
@@ -242,8 +242,8 @@ export default function TargetUsersSection() {
                               className="
                                 hidden md:inline-flex items-center text-xs font-semibold
                                 px-3 py-1 rounded-full
-                                bg-[var(--ib-navy)]/10 dark:bg-white/10
-                                text-[var(--ib-navy)] dark:text-[#8CDDE8]
+                                bg-[#4A4A4A]/10 dark:bg-white/10
+                                text-[#4A4A4A] dark:text-[#EEE]
                                 mr-4 flex-shrink-0
                                 tracking-wider uppercase
                               "
