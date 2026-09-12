@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { CheckCircle2, AlertTriangle, XCircle, Clock, Link as LinkIcon, Columns, PenLine, Check } from "lucide-react";
 import { fetchActivities, updateActivity } from "@/lib/api";
+import ActivityAuditTrail from "./ActivityAuditTrail";
 
 /* ─── Status badge config ──────────────────────────────────────────────────── */
 const STATUS_CONFIG = {
@@ -57,6 +58,9 @@ export default function BaselineSchedule({ projectId }) {
   const [activeDiscipline, setActiveDiscipline] = useState("All Disciplines");
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
+  
+  // Audit Trail state
+  const [selectedAuditActivity, setSelectedAuditActivity] = useState(null);
   
   // Inline editing state
   const [editingRowId, setEditingRowId] = useState(null);
@@ -183,6 +187,15 @@ export default function BaselineSchedule({ projectId }) {
     if (endDates.length > 0) {
       expectedCompletion = formatDate(new Date(Math.max(...endDates)).toISOString());
     }
+  }
+
+  if (selectedAuditActivity) {
+    return (
+      <ActivityAuditTrail 
+        activity={selectedAuditActivity} 
+        onBack={() => setSelectedAuditActivity(null)} 
+      />
+    );
   }
 
   return (
@@ -331,10 +344,22 @@ export default function BaselineSchedule({ projectId }) {
                           className="hover:bg-[var(--ib-teal-light)]/50 dark:hover:bg-white/[0.03] transition-colors duration-150"
                         >
                           <td className="px-5 py-4 text-sm font-mono font-medium text-[var(--ib-accent)]">
-                            {row.activity_id || String(row.id).padStart(3, "0")}
+                            <button 
+                              onClick={() => setSelectedAuditActivity(row)}
+                              className="hover:underline focus:outline-none text-left"
+                              title="View Audit Trail & Provenance"
+                            >
+                              {row.activity_id || String(row.id).padStart(3, "0")}
+                            </button>
                           </td>
                           <td className="px-5 py-4 text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">
-                            {row.task}
+                            <button 
+                              onClick={() => setSelectedAuditActivity(row)}
+                              className="hover:text-[var(--ib-accent)] transition-colors focus:outline-none text-left"
+                              title="View Audit Trail & Provenance"
+                            >
+                              {row.task}
+                            </button>
                           </td>
                           <td className="px-5 py-4 text-sm text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] whitespace-nowrap tabular-nums">
                             {formatDate(row.planned_start)}

@@ -87,44 +87,7 @@ export default function UpdateProgress({ projectId }) {
   };
 
   const handleLoadSampleData = () => {
-    const samples = [
-      {
-        id: "CV-101",
-        uid: "sample-1",
-        task: "Foundation Excavation & Piling",
-        discipline: "Civil",
-        start: "2024-05-01",
-        end: "2024-05-25",
-        progress: 90,
-        confidence: 92,
-        source_text: "Daily site report log: 'Piling excavation completed 90% along pier grid lines A to D.'",
-      },
-      {
-        id: "ME-204",
-        uid: "sample-2",
-        task: "Chilled Water Pipe Spool Installation",
-        discipline: "Mechanical",
-        start: "2024-05-15",
-        end: "2024-06-10",
-        progress: 45,
-        confidence: 58,
-        source_text: "Site memo: 'Piping contractor completed 45% of chilled water riser spool run on Level 2.'",
-      },
-      {
-        id: "EL-308",
-        uid: "sample-3",
-        task: "Main Switchgear Busduct Cable Pulling",
-        discipline: "Electrical",
-        start: "2024-05-20",
-        end: "2024-06-15",
-        progress: 35,
-        confidence: 62,
-        source_text: "Electrical progress note: 'Crews pulled feeder cables for main switchgear board, reaching 35% installation.'",
-      },
-    ];
-    setTableData(samples);
-    setExtracted(true);
-    setActivePanel(null);
+    // Intentionally left empty as mock data is removed
   };
 
   const [saveBanner, setSaveBanner] = useState(null);
@@ -614,14 +577,7 @@ function EmptyState({ onUpload, onLoadSample }) {
         >
           <UploadCloud size={16} /> Upload Progress Report
         </button>
-        {onLoadSample && (
-          <button
-            onClick={onLoadSample}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-[var(--ib-navy)] dark:text-white bg-white dark:bg-[#1f2937] border border-[var(--ib-navy)]/15 dark:border-white/15 hover:bg-gray-50 dark:hover:bg-white/5 transition-all shadow-xs"
-          >
-            <Sparkles size={16} className="text-[var(--ib-accent)]" /> Quick Demo with Sample Data
-          </button>
-        )}
+        {/* Sample data button removed */}
       </div>
     </div>
   );
@@ -740,18 +696,8 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
     };
   }, [projectId]);
 
-  // Fallback activities across disciplines if no baseline file has been uploaded yet
-  const effectiveScheduleActivities = (scheduleActivities.length > 0)
-    ? scheduleActivities
-    : [
-        { id: 101, activity_id: "CV-101", task: "Foundation Excavation & Piling", description: "Foundation Excavation & Piling", discipline: "Civil", start: "2024-05-01", end: "2024-05-25", baseline_duration: 25, cumulative_progress: 80, status: "In Progress" },
-        { id: 102, activity_id: "CV-102", task: "Subgrade Compaction & Soil Stabilization", description: "Subgrade Compaction & Soil Stabilization", discipline: "Civil", start: "2024-05-15", end: "2024-06-05", baseline_duration: 21, cumulative_progress: 30, status: "In Progress" },
-        { id: 103, activity_id: "CV-103", task: "Concrete Pier Cap Pouring", description: "Concrete Pier Cap Pouring", discipline: "Civil", start: "2024-06-01", end: "2024-06-20", baseline_duration: 19, cumulative_progress: 0, status: "Planned" },
-        { id: 201, activity_id: "ME-201", task: "Chilled Water Primary Piping Loop", description: "Chilled Water Primary Piping Loop", discipline: "Mechanical", start: "2024-05-10", end: "2024-06-12", baseline_duration: 33, cumulative_progress: 40, status: "In Progress" },
-        { id: 202, activity_id: "ME-202", task: "Air Handling Unit (AHU) Duct Installation", description: "Air Handling Unit (AHU) Duct Installation", discipline: "Mechanical", start: "2024-05-25", end: "2024-06-30", baseline_duration: 36, cumulative_progress: 15, status: "Planned" },
-        { id: 301, activity_id: "EL-301", task: "Substation 11kV Feeder Cable Routing", description: "Substation 11kV Feeder Cable Routing", discipline: "Electrical", start: "2024-05-12", end: "2024-06-08", baseline_duration: 27, cumulative_progress: 60, status: "In Progress" },
-        { id: 302, activity_id: "EL-302", task: "Transformer Bay Secondary Busbar Connection", description: "Transformer Bay Secondary Busbar Connection", discipline: "Electrical", start: "2024-06-02", end: "2024-06-24", baseline_duration: 22, cumulative_progress: 10, status: "Planned" },
-      ];
+  // Use scheduleActivities without fallback mock data
+  const effectiveScheduleActivities = scheduleActivities;
 
   // Resolution Action 1: Match to existing schedule activity
   const handleResolveMatch = (rejectedRowItem, matchedAct) => {
