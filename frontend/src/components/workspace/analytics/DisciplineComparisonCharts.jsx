@@ -17,6 +17,7 @@ import {
   PolarRadiusAxis,
 } from "recharts";
 import { BarChart3, Clock, Layers, ShieldCheck, TrendingUp, AlertTriangle } from "lucide-react";
+import { calculateAdvancedDelay } from "@/lib/delayCalc";
 
 // Custom dark/light aware tooltip
 function CustomTooltip({ active, payload, label, unit = "%" }) {
@@ -63,9 +64,8 @@ export default function DisciplineComparisonCharts({ disciplinesData = {}, onSel
         ).length;
         const planned = Math.max(0, total - completed - inProgress - delayed);
 
-        // Actual delays
-        const delays = acts.map((a) => Math.max(0, a.schedule_variance || 0));
-        const maxDelay = delays.length > 0 ? Math.max(...delays) : 0;
+        // Actual delays using advanced projection
+        const maxDelay = calculateAdvancedDelay(acts);
 
         // Try to estimate target progress based on date interpolation
         let expectedAvgProgress = 0;

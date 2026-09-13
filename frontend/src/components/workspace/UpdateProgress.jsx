@@ -130,18 +130,18 @@ export default function UpdateProgress({ projectId }) {
     if (!chatInput.trim()) return;
     const currentInput = chatInput;
     const userMsg = { role: "user", text: currentInput };
-    
+
     // Add user message immediately
     setChatMessages((prev) => [...prev, userMsg]);
     setChatInput("");
-    
+
     // Add temporary thinking message
     const tempId = Date.now();
     setChatMessages((prev) => [...prev, { id: tempId, role: "assistant", text: "Thinking...", isTyping: true }]);
 
     try {
       const response = await extractProgressFromText(projectId, currentInput);
-      
+
       // Remove thinking message
       setChatMessages((prev) => prev.filter(msg => msg.id !== tempId));
 
@@ -149,7 +149,7 @@ export default function UpdateProgress({ projectId }) {
         role: "assistant",
         text: response.message
       };
-      
+
       const manualItem = {
         uid: `chat-${Date.now()}`,
         id: response.matched_activity_id,
@@ -173,7 +173,7 @@ export default function UpdateProgress({ projectId }) {
         });
         setExtracted(true);
       }
-      
+
       setChatMessages((prev) => [...prev, replyMsg]);
 
     } catch (err) {
@@ -522,12 +522,12 @@ function ChatPanel({ messages, input, setInput, onSend, onManualReview }) {
             >
               {msg.text}
               {msg.manualItem && (
-                 <button 
-                   onClick={() => onManualReview(msg.manualItem)}
-                   className="mt-2 w-full py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[var(--ib-navy)] hover:bg-[var(--ib-navy)]/80 transition-colors shadow-sm"
-                 >
-                   Review Manually
-                 </button>
+                <button
+                  onClick={() => onManualReview(msg.manualItem)}
+                  className="mt-2 w-full py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[var(--ib-navy)] hover:bg-[var(--ib-navy)]/80 transition-colors shadow-sm"
+                >
+                  Review Manually
+                </button>
               )}
             </div>
           </div>
@@ -620,17 +620,15 @@ function ExtractingState() {
       <div className="flex flex-col gap-2 w-full max-w-xs">
         {steps.map((s, i) => (
           <div key={i} className="flex items-center gap-2.5">
-            <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-              i < step ? "bg-emerald-500" : i === step ? "bg-[var(--ib-accent)]" : "bg-[var(--ib-navy)]/10 dark:bg-white/10"
-            }`}>
+            <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 ${i < step ? "bg-emerald-500" : i === step ? "bg-[var(--ib-accent)]" : "bg-[var(--ib-navy)]/10 dark:bg-white/10"
+              }`}>
               {i < step && <CheckCircle2 size={10} className="text-white" />}
               {i === step && <Loader2 size={10} className="text-white animate-spin" />}
             </div>
-            <span className={`text-xs transition-colors duration-300 ${
-              i <= step
+            <span className={`text-xs transition-colors duration-300 ${i <= step
                 ? "text-[var(--ib-ink)] dark:text-gray-200 font-medium"
                 : "text-[var(--ib-ink-subtle)]"
-            }`}>{s}</span>
+              }`}>{s}</span>
           </div>
         ))}
       </div>
@@ -680,6 +678,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
               cumulative_progress: a.cumulative_progress ?? 0,
               status: a.status || "Planned",
               discipline: disc,
+              extra_metadata: a.extra_metadata,
             });
           });
         }
@@ -888,31 +887,28 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => handleFilterClick("auto")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                filterType === "auto"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${filterType === "auto"
                   ? "bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300"
                   : "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
-              }`}
+                }`}
             >
               <Zap size={11} /> {autoCount} Auto-update
             </button>
             <button
               onClick={() => handleFilterClick("manual")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                filterType === "manual"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${filterType === "manual"
                   ? "bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300"
                   : "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-              }`}
+                }`}
             >
               <PenLine size={11} /> {manualCount} Manual review
             </button>
             <button
               onClick={() => handleFilterClick("rejected")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                filterType === "rejected"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${filterType === "rejected"
                   ? "bg-rose-100 dark:bg-rose-900/40 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300"
                   : "bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/30"
-              }`}
+                }`}
             >
               <XCircle size={11} /> {rejectedCount} Rejected
             </button>
@@ -951,11 +947,10 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                     onClick={() => {
                       if (isRejected) setResolvingRow(row);
                     }}
-                    className={`transition-colors duration-150 ${
-                      isRejected
+                    className={`transition-colors duration-150 ${isRejected
                         ? "cursor-pointer bg-rose-500/[0.04] dark:bg-rose-500/[0.08] hover:bg-rose-500/[0.1] dark:hover:bg-rose-500/[0.15]"
                         : "hover:bg-[var(--ib-teal-light)]/40 dark:hover:bg-white/[0.025]"
-                    }`}
+                      }`}
                   >
                     {/* Task ID */}
                     <td className="px-5 py-4 text-sm font-mono font-medium text-[var(--ib-accent)]">
@@ -997,20 +992,18 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                       <div className="flex items-center gap-2">
                         <div className="w-16 h-1.5 bg-[var(--ib-navy)]/10 dark:bg-white/10 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-700 ${
-                              isHigh
+                            className={`h-full rounded-full transition-all duration-700 ${isHigh
                                 ? "bg-gradient-to-r from-emerald-400 to-emerald-500"
                                 : "bg-gradient-to-r from-amber-400 to-amber-500"
-                            }`}
+                              }`}
                             style={{ width: `${row.confidence}%` }}
                           />
                         </div>
                         <span
-                          className={`text-xs font-semibold tabular-nums ${
-                            isHigh
+                          className={`text-xs font-semibold tabular-nums ${isHigh
                               ? "text-emerald-600 dark:text-emerald-400"
                               : "text-amber-600 dark:text-amber-400"
-                          }`}
+                            }`}
                         >
                           {row.confidence}%
                         </span>
@@ -1205,7 +1198,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                 onClick={() => {
                   const rowKey = reviewRow.uid || reviewRow.id;
                   setManualRows((prev) => [...new Set([...prev, rowKey])]);
-                  
+
                   const updated = currentData.map((r) => {
                     const rk = r.uid || r.id;
                     if (rk === rowKey) {
@@ -1215,7 +1208,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
                   });
                   setCurrentData(updated);
                   if (onDataChange) onDataChange(updated);
-                  
+
                   setReviewRow(null);
                 }}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-2"

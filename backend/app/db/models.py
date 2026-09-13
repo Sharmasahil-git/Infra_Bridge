@@ -44,7 +44,7 @@ class Activity(Base):
     
     extra_metadata = Column(JSON, nullable=True)             # Stores all other unmapped columns
     
-    description_embedding = Column(Vector(768), nullable=True)
+    description_embedding = Column(Vector(384), nullable=True)
 
     # Actuals & Tracking
     actual_start = Column(Date, nullable=True)
@@ -55,6 +55,22 @@ class Activity(Base):
 
     project = relationship("Project", back_populates="activities")
     daily_reports = relationship("DailyProgressReport", back_populates="activity", cascade="all, delete-orphan")
+    events = relationship("ActivityAuditTrail", back_populates="activity", cascade="all, delete-orphan", order_by="desc(ActivityAuditTrail.timestamp)")
+
+class ActivityAuditTrail(Base):
+    __tablename__ = "activity_audit_trails"
+
+    id = Column(Integer, primary_key=True, index=True)
+    activity_id = Column(Integer, ForeignKey("activities.id"))
+    
+    title = Column(String)                                   # e.g., "Progress Updated", "Dates Revised"
+    method = Column(String)                                  # e.g., "Manual Update", "AI Extraction"
+    actorType = Column(String)                               # "user", "ai", "system"
+    actor = Column(String)                                   # "John Doe", "InfraBridge AI"
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    details = Column(JSON, nullable=True)                    # e.g., {"old_start": "...", "new_start": "..."}
+
+    activity = relationship("Activity", back_populates="events")
 
 class DailyProgressReport(Base):
     __tablename__ = "daily_progress_reports"
@@ -75,3 +91,4 @@ class DailyProgressReport(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     activity = relationship("Activity", back_populates="daily_reports")
+

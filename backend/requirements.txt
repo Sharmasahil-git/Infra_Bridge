@@ -13,3 +13,4 @@ pgvector==0.2.5
 pydantic-settings==2.2.1
 
 pymupdf==1.23.25
+sentence-transformers==2.7.0

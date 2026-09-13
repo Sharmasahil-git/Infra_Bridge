@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
-from datetime import date
+from datetime import date, datetime
 
 class ActivityBase(BaseModel):
     activity_id: str
@@ -12,6 +12,18 @@ class ActivityBase(BaseModel):
     planned_weightage: Optional[float] = None
     extra_metadata: Optional[Dict[str, Any]] = None
 
+class ActivityAuditTrailResponse(BaseModel):
+    id: int
+    title: str
+    method: str
+    actorType: str
+    actor: str
+    timestamp: datetime
+    details: Optional[Dict[str, Any]] = None
+
+    class Config:
+        from_attributes = True
+
 class ActivityResponse(ActivityBase):
     id: int
     project_id: int
@@ -20,6 +32,7 @@ class ActivityResponse(ActivityBase):
     cumulative_progress: float
     schedule_variance: float
     status: str
+    events: List[ActivityAuditTrailResponse] = []
 
     class Config:
         from_attributes = True

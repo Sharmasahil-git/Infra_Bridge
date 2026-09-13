@@ -5,7 +5,7 @@ from app.db.database import get_db
 from app.db.models import Activity, DailyProgressReport
 from app.schemas.extraction import ExtractionRequest, ExtractionResponse
 from app.services.llm_extractor import extract_progress_from_text
-from app.services.fuzzy_matcher import match_activity
+from app.services.fuzzy_matcher import match_activity, match_activities_bulk
 
 router = APIRouter()
 
@@ -27,8 +27,8 @@ def extract_and_match(
     if not extracted_data.get("extracted_description"):
         raise HTTPException(status_code=400, detail="Could not extract any meaningful activity description from text.")
         
-    # 2. Fuzzy Matching
-    best_match, score = match_activity(db, project_id, extracted_data["extracted_description"])
+    # 2. Two-Pass AI Matching
+    best_match, score = match_activity(db, project_id, request.text, extracted_data)
     
     if not best_match:
         raise HTTPException(status_code=404, detail="No baseline schedule activities found for this project.")
@@ -110,7 +110,7 @@ def extract_and_match(
     )
 
 from fastapi import UploadFile, File
-import pymupdf as fitz
+import fitz
 import io
 import pandas as pd
 from app.schemas.extraction import BulkExtractionResponse, BulkExtractionItem
@@ -166,12 +166,14 @@ async def extract_from_file(
         
     response_items = []
     
-    # 2. Fuzzy Match each extracted update
-    for update in updates:
+    # 2. Fuzzy Match ALL extracted updates in a single batch
+    matched_results = match_activities_bulk(db, project_id, updates)
+    
+    for i, update in enumerate(updates):
         desc = update.get("task_name")
         if not desc: continue
         
-        best_match, score = match_activity(db, project_id, desc)
+        best_match, score = matched_results[i]
         
         # If score is very low, we could skip, but let's return it with low confidence
         matched_id = best_match.activity_id if best_match else "UNKNOWN"

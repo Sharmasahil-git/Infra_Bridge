@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Sparkles, AlertCircle, FileText, BarChart3, Clock, Loader2, Download } from "lucide-react";
+import { Search, Sparkles, AlertCircle, FileText, BarChart3, Clock, Loader2, Download, ChevronRight, ArrowRight } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -13,39 +13,74 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { jsPDF } from "jspdf";
+import { fetchHistoricalInsights } from "@/lib/api";
+
+const SUGGESTED_QUERIES = [
+  {
+    title: "Civil Work Delays",
+    query: "Why are civil piling and excavation works frequently delayed?",
+    icon: <BarChart3 size={18} className="text-blue-500" />
+  },
+  {
+    title: "Mechanical Dependencies",
+    query: "Analyze how delays in equipment delivery impacted mechanical erection.",
+    icon: <Clock size={18} className="text-orange-500" />
+  },
+  {
+    title: "Supplier Bottlenecks",
+    query: "Identify the top 3 suppliers that caused schedule slippage in past projects.",
+    icon: <AlertCircle size={18} className="text-red-500" />
+  },
+  {
+    title: "Commissioning Risks",
+    query: "What are the common risks during the final commissioning phase?",
+    icon: <Sparkles size={18} className="text-teal-500" />
+  }
+];
 
 export default function HistoricalInsights({ projectId, project }) {
   const [query, setQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-
   const [insightData, setInsightData] = useState(null);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    
+  const handleSearch = async (searchQuery = query) => {
+    if (!searchQuery.trim()) return;
+    setQuery(searchQuery);
     setIsSearching(true);
     setHasSearched(false);
     
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      const data = await fetchHistoricalInsights(projectId, searchQuery);
+      setInsightData(data);
+    } catch (err) {
+      console.error("Failed to fetch historical insights:", err);
+      // Fallback for UI testing if backend fails
+      setInsightData({
+        summary: "Unable to retrieve insights from the backend AI engine at this time. Please verify your connection or try a different query.",
+        evidence: [],
+        chartData: []
+      });
+    } finally {
       setIsSearching(false);
       setHasSearched(true);
-    }, 2500);
+    }
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    handleSearch();
   };
 
   const handleDownloadReport = () => {
     const doc = new jsPDF();
     let yPos = 20;
     
-    // Title
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
     doc.text("Historical Insight Report", 20, yPos);
     yPos += 10;
     
-    // Query & Date
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
     doc.text(`Query: ${query}`, 20, yPos);
@@ -53,7 +88,6 @@ export default function HistoricalInsights({ projectId, project }) {
     doc.text(`Date: ${new Date().toLocaleDateString()}`, 20, yPos);
     yPos += 15;
     
-    // AI Summary
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.text("--- AI SUMMARY ---", 20, yPos);
@@ -66,7 +100,6 @@ export default function HistoricalInsights({ projectId, project }) {
     doc.text(summaryLines, 20, yPos);
     yPos += (summaryLines.length * 5) + 10;
     
-    // Evidence
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.text("--- HISTORICAL EVIDENCE SOURCES ---", 20, yPos);
@@ -80,7 +113,6 @@ export default function HistoricalInsights({ projectId, project }) {
     });
     yPos += 5;
     
-    // Data Analysis
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.text("--- DATA ANALYSIS (Planned vs Actual Days) ---", 20, yPos);
@@ -97,107 +129,163 @@ export default function HistoricalInsights({ projectId, project }) {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[var(--ib-surface-page)] overflow-y-auto">
+    <div className="w-full h-full flex flex-col bg-gray-50/50 dark:bg-[#0B1120] overflow-y-auto">
+      
       {/* ── Header ── */}
-      <div className="px-8 pt-8 pb-4">
-        <h2 className="text-2xl font-display font-bold text-[var(--ib-navy)] dark:text-white flex items-center gap-2">
-          <Sparkles className="text-[var(--ib-accent)]" size={24} />
-          Historical Insights
+      <div className="px-8 pt-10 pb-6 max-w-5xl mx-auto w-full">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 text-xs font-semibold mb-6 shadow-sm">
+          <Sparkles size={14} className="text-blue-500" />
+          <span>AI Insights Engine</span>
+        </div>
+        <h2 className="text-3xl font-display font-bold text-gray-900 dark:text-white tracking-tight">
+          Ask InfraBridge
         </h2>
-        <p className="text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] mt-1">
-          Query historical project execution patterns and past bottlenecks.
+        <p className="text-gray-500 dark:text-gray-400 mt-2 text-base max-w-2xl leading-relaxed">
+          Query execution patterns, past bottlenecks, and learn from historical delays to keep your current project on track.
         </p>
       </div>
 
       {/* ── Search Interface ── */}
-      <div className={`px-8 transition-all duration-500 ease-in-out ${hasSearched ? "py-4" : "py-24"}`}>
-        <form onSubmit={handleSearch} className="max-w-3xl mx-auto relative group">
-          {/* Subtle background glow */}
-          <div className="absolute -inset-1 bg-gradient-to-r from-[var(--ib-accent)] to-[var(--ib-teal)] rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500" />
-          
-          <div className="relative bg-white dark:bg-[#1A1A1A] rounded-2xl shadow-sm flex items-center p-2 border border-[var(--ib-navy)]/10 dark:border-white/10">
-            <div className="pl-4 text-[var(--ib-accent)] flex-shrink-0 animate-pulse">
-              <Sparkles size={24} />
+      <div className={`px-8 transition-all duration-500 ease-out max-w-5xl mx-auto w-full ${hasSearched ? "py-2" : "py-10"}`}>
+        <form onSubmit={onSubmit} className="relative group">
+          <div className="relative bg-white dark:bg-[#111827] rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 flex items-center p-2 transition-all focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/10">
+            <div className="pl-4 pr-3 text-gray-400 dark:text-gray-500 flex-shrink-0">
+              <Search size={22} strokeWidth={2} />
             </div>
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask about past projects... (e.g., Why is Civil Piling usually delayed?)"
-              className="w-full bg-transparent border-none text-[var(--ib-navy)] dark:text-white placeholder:text-[var(--ib-ink-subtle)] px-4 py-3 sm:py-4 text-base sm:text-lg focus:outline-none"
+              placeholder="E.g., Compare Civil vs. Mechanical delays..."
+              className="w-full bg-transparent border-none text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-600 px-2 py-3 text-lg font-medium focus:outline-none"
               disabled={isSearching}
             />
             <button
               type="submit"
               disabled={isSearching || !query.trim()}
               className="
-                bg-[var(--ib-navy)] dark:bg-white text-white dark:text-[var(--ib-navy)] 
-                hover:bg-[var(--ib-navy-hover)] dark:hover:bg-gray-200 
-                font-semibold py-2.5 px-6 rounded-xl whitespace-nowrap 
-                transition-colors disabled:opacity-50 flex-shrink-0 mr-1
+                bg-gray-900 hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100
+                text-white 
+                font-semibold py-2.5 px-6 rounded-lg whitespace-nowrap 
+                transition-all disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 ml-2
               "
             >
-              {isSearching ? "Searching..." : "Generate Insight"}
+              {isSearching ? (
+                <span className="flex items-center gap-2"><Loader2 className="animate-spin" size={18} /> Analyzing</span>
+              ) : "Generate"}
             </button>
           </div>
         </form>
 
-        {isSearching && (
-          <div className="mt-8 flex flex-col items-center justify-center animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="w-12 h-12 bg-white dark:bg-[#1A1A1A] rounded-full shadow-md flex items-center justify-center mb-4">
-              <Loader2 className="animate-spin text-[var(--ib-accent)]" size={24} />
+        {/* Suggested Prompts (Hidden once searched to save space) */}
+        {!hasSearched && !isSearching && (
+          <div className="mt-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+              <Sparkles size={14} /> Suggested Queries
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {SUGGESTED_QUERIES.map((item, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleSearch(item.query)}
+                  className="flex items-start gap-4 p-4 text-left bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-xl hover:border-gray-300 dark:hover:border-gray-700 hover:shadow-sm transition-all group"
+                >
+                  <div className="mt-0.5 p-2 bg-gray-50 dark:bg-gray-800 rounded-lg group-hover:bg-blue-50 dark:group-hover:bg-blue-900/20 transition-colors">
+                    {item.icon}
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-200 text-sm mb-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      {item.title}
+                    </h4>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                      "{item.query}"
+                    </p>
+                  </div>
+                  <ArrowRight size={16} className="text-gray-300 dark:text-gray-700 group-hover:text-blue-500 mt-2 transition-colors transform group-hover:translate-x-1" />
+                </button>
+              ))}
             </div>
-            <p className="text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] font-medium animate-pulse">
-              Gemini is analyzing historical DailyProgressReport records...
+          </div>
+        )}
+
+        {isSearching && (
+          <div className="mt-16 flex flex-col items-center justify-center animate-in fade-in duration-500">
+            <Loader2 className="animate-spin text-blue-500 mb-4" size={32} />
+            <p className="text-gray-900 dark:text-white font-medium">
+              Analyzing historical records...
             </p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Cross-referencing daily progress reports with baselines.</p>
           </div>
         )}
       </div>
 
       {/* ── Results Dashboard ── */}
       {hasSearched && !isSearching && insightData && (
-        <div className="px-8 pb-12 animate-in fade-in slide-in-from-bottom-8 duration-700 max-w-5xl mx-auto w-full flex flex-col gap-6">
+        <div className="px-8 pb-16 animate-in fade-in slide-in-from-bottom-8 duration-700 max-w-5xl mx-auto w-full flex flex-col gap-6">
           
-          {/* AI Summary Card */}
-          <div className="bg-white dark:bg-[#1A1A1A] border border-[var(--ib-navy)]/10 dark:border-white/10 rounded-2xl p-6 sm:p-8 shadow-sm">
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-[var(--ib-accent)]/10 rounded-xl text-[var(--ib-accent)] flex-shrink-0">
-                  <Sparkles size={24} />
-                </div>
-                <h3 className="font-display font-semibold text-lg text-[var(--ib-navy)] dark:text-white">
-                  AI Summary
+          <div className="flex items-center justify-between">
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white">Analysis Results</h3>
+            <button
+              onClick={handleDownloadReport}
+              className="
+                flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
+                text-gray-700 dark:text-gray-200
+                bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800
+                hover:bg-gray-50 dark:hover:bg-gray-800
+                transition-all shadow-sm
+              "
+            >
+              <Download size={16} />
+              <span>Export PDF</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            {/* AI Synthesis Card */}
+            <div className="lg:col-span-2 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-xl p-6 shadow-sm flex flex-col h-full">
+              <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100 dark:border-gray-800">
+                <Sparkles size={20} className="text-blue-500" />
+                <h3 className="font-semibold text-lg text-gray-900 dark:text-white">
+                  Executive Synthesis
                 </h3>
               </div>
-              <button
-                onClick={handleDownloadReport}
-                className="
-                  flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium
-                  text-[var(--ib-navy)] dark:text-gray-300
-                  bg-[var(--ib-teal-light)] dark:bg-white/5
-                  hover:bg-[var(--ib-teal)]/20 dark:hover:bg-white/10
-                  transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ib-teal)]
-                "
-              >
-                <Download size={16} />
-                <span className="hidden sm:inline">Download Report</span>
-              </button>
+              <div className="prose prose-sm dark:prose-invert max-w-none flex-1">
+                <p className="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap">
+                  {insightData.summary}
+                </p>
+              </div>
             </div>
-            <div className="pl-0 sm:pl-[60px]">
-              <div className="text-[var(--ib-ink)] dark:text-gray-300 leading-relaxed space-y-3 whitespace-pre-wrap">
-                {insightData.summary}
+
+            {/* Historical Evidence Sources */}
+            <div className="lg:col-span-1 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-xl p-6 shadow-sm flex flex-col h-full">
+              <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100 dark:border-gray-800">
+                <FileText size={20} className="text-gray-500" />
+                <h3 className="font-semibold text-lg text-gray-900 dark:text-white">
+                  Sources
+                </h3>
+              </div>
+              
+              <div className="flex flex-col gap-2 flex-1 overflow-y-auto pr-1">
+                {(insightData.evidence || []).map((source) => (
+                  <div 
+                    key={source.id}
+                    className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg text-sm text-gray-700 dark:text-gray-300 border border-transparent hover:border-gray-200 dark:hover:border-gray-700 transition-colors cursor-default"
+                  >
+                    <Clock size={16} className="text-gray-400 mt-0.5 flex-shrink-0" />
+                    <span className="font-medium leading-tight">{source.label}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
           {/* Data Visualization Section */}
-          <div className="bg-white dark:bg-[#1A1A1A] border border-[var(--ib-navy)]/10 dark:border-white/10 rounded-2xl p-6 sm:p-8 shadow-sm">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-2.5 bg-[var(--ib-teal)]/10 rounded-xl text-[var(--ib-teal)] flex-shrink-0">
-                <BarChart3 size={20} />
-              </div>
-              <h3 className="font-display font-semibold text-lg text-[var(--ib-navy)] dark:text-white">
-                Historical Duration Analysis: Planned vs. Actual
+          <div className="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-xl p-6 shadow-sm">
+            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-gray-100 dark:border-gray-800">
+              <BarChart3 size={20} className="text-teal-500" />
+              <h3 className="font-semibold text-lg text-gray-900 dark:text-white">
+                Historical Duration Analysis
               </h3>
             </div>
             
@@ -205,83 +293,53 @@ export default function HistoricalInsights({ projectId, project }) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={insightData.chartData}
-                  margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
+                  margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                  barSize={40}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(150, 150, 150, 0.2)" />
                   <XAxis 
                     dataKey="name" 
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: 'var(--ib-ink-muted)', fontSize: 12 }}
+                    tick={{ fill: '#6B7280', fontSize: 12, fontWeight: 500 }}
                     dy={10}
                   />
                   <YAxis 
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: 'var(--ib-ink-muted)', fontSize: 12 }}
-                    dx={-10}
-                    label={{ value: 'Days', angle: -90, position: 'insideLeft', fill: 'var(--ib-ink-muted)', dy: 40 }}
+                    tick={{ fill: '#6B7280', fontSize: 12, fontWeight: 500 }}
                   />
                   <RechartsTooltip 
                     cursor={{ fill: 'rgba(150, 150, 150, 0.1)' }}
                     contentStyle={{ 
-                      borderRadius: '12px', 
-                      border: 'none', 
-                      boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-                      backgroundColor: 'var(--ib-surface-panel)',
-                      color: 'var(--ib-ink)'
+                      borderRadius: '8px', 
+                      border: '1px solid rgba(150,150,150,0.2)', 
+                      boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+                      backgroundColor: 'var(--ib-surface-card)'
                     }}
                   />
                   <Legend 
                     wrapperStyle={{ paddingTop: '20px' }} 
                     iconType="circle"
                   />
-                  <Bar dataKey="planned" name="Planned Duration" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={50} />
-                  <Bar dataKey="actual" name="Actual Duration" fill="#F97316" radius={[4, 4, 0, 0]} maxBarSize={50} />
+                  <Bar dataKey="planned" name="Planned Duration" fill="#3B82F6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="actual" name="Actual Duration" fill="#14B8A6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Historical Evidence / Source Table */}
-          <div className="bg-white dark:bg-[#1A1A1A] border border-[var(--ib-navy)]/10 dark:border-white/10 rounded-2xl p-6 sm:p-8 shadow-sm">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 bg-gray-500/10 rounded-xl text-gray-500 flex-shrink-0">
-                <FileText size={20} />
-              </div>
-              <h3 className="font-display font-semibold text-lg text-[var(--ib-navy)] dark:text-white">
-                Historical Evidence Sources
-              </h3>
-            </div>
-            
-            <p className="text-[var(--ib-ink-subtle)] text-sm mb-4">
-              The AI synthesized this response based on the following past project records:
-            </p>
-            
-            <div className="flex flex-wrap gap-2 sm:gap-3">
-              {(insightData.evidence || []).map((source) => (
-                <div 
-                  key={source.id}
-                  className="flex items-center gap-2 px-3.5 py-2 bg-[var(--ib-surface-page)] dark:bg-[#111111] border border-[var(--ib-navy)]/5 dark:border-white/5 rounded-lg text-sm text-[var(--ib-ink)] dark:text-gray-300 hover:border-[var(--ib-teal)]/50 transition-colors cursor-default"
-                >
-                  <Clock size={14} className="text-[var(--ib-ink-subtle)]" />
-                  {source.label}
-                </div>
-              ))}
             </div>
           </div>
 
         </div>
       )}
       
-      {hasSearched && !isSearching && !insightData && (
-        <div className="flex flex-col items-center justify-center py-16 animate-in fade-in duration-700">
-           <div className="w-16 h-16 bg-gray-100 dark:bg-[#1A1A1A] rounded-full flex items-center justify-center mb-4">
-             <AlertCircle className="text-gray-400" size={32} />
+      {hasSearched && !isSearching && (!insightData || !insightData.summary) && (
+        <div className="flex flex-col items-center justify-center py-16 animate-in fade-in duration-500">
+           <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
+             <AlertCircle className="text-gray-400" size={28} />
            </div>
-           <h3 className="text-lg font-semibold text-[var(--ib-navy)] dark:text-gray-200">No Historical Insights Found</h3>
+           <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-200">No Insights Found</h3>
            <p className="text-sm text-gray-500 dark:text-gray-400 mt-2 max-w-sm text-center">
-             We couldn't find any relevant historical data matching your query.
+             We couldn't find relevant historical data matching your query.
            </p>
         </div>
       )}

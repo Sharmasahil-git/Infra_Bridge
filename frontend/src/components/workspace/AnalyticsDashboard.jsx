@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { fetchActivities } from "@/lib/api";
+import { calculateAdvancedDelay } from "@/lib/delayCalc";
 import AnalyticsKPICards from "@/components/workspace/analytics/AnalyticsKPICards";
 import DisciplineComparisonCharts from "@/components/workspace/analytics/DisciplineComparisonCharts";
 import LevelDrillDownCharts from "@/components/workspace/analytics/LevelDrillDownCharts";
@@ -58,11 +59,8 @@ function calculateKPIs(activities = []) {
 
   const maxPlannedDate = validDates.length > 0 ? new Date(Math.max(...validDates)) : null;
 
-  // Delay calculation (time variance in days)
-  const delayList = activities.map((a) => Math.max(0, a.schedule_variance || 0));
-  const maxDelay = delayList.length > 0 ? Math.max(...delayList) : 0;
-
-  let delayDays = maxDelay;
+  // Delay calculation using advanced projection (actual vs planned dates)
+  let delayDays = calculateAdvancedDelay(activities);
 
   // Expected completion date = planned + delay
   let expectedDate = null;

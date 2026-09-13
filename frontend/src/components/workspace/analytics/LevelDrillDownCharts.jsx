@@ -14,6 +14,7 @@ import {
   Area,
 } from "recharts";
 import { BarChart2, Clock, Layers, TrendingUp, CheckCircle2 } from "lucide-react";
+import { calculateAdvancedDelay } from "@/lib/delayCalc";
 
 // Custom Tooltip
 function CustomTooltip({ active, payload, label, unit = "%" }) {
@@ -91,9 +92,8 @@ export default function LevelDrillDownCharts({ discipline, activities = [] }) {
         ).length;
         const planned = Math.max(0, count - completed - inProgress - delayed);
 
-        // Actual delays
-        const delays = tierActs.map((a) => Math.max(0, a.schedule_variance || 0));
-        const maxDelay = delays.length > 0 ? Math.max(...delays) : 0;
+        // Actual delays using advanced projection
+        const maxDelay = calculateAdvancedDelay(tierActs);
 
         // Try to estimate target progress (for demo we'll use a simple time-based metric if today > planned_start)
         let expectedAvgProgress = 0;

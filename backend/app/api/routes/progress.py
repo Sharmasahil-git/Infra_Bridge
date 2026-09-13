@@ -92,6 +92,25 @@ def save_bulk_progress(
             reported_by="AI_Assistant"
         )
         db.add(log)
+        
+        # 4. Create Audit Trail
+        from app.db.models import ActivityAuditTrail
+        audit = ActivityAuditTrail(
+            activity_id=activity.id,
+            title=f"Progress Updated to {update.progress}%",
+            method="AI Extraction",
+            actorType="ai",
+            actor="InfraBridge AI",
+            details={
+                "progress": update.progress,
+                "confidence": update.confidence,
+                "start": update.start,
+                "end": update.end,
+                "extracted_text": update.source_text
+            }
+        )
+        db.add(audit)
+        
         saved_count += 1
         
     db.commit()

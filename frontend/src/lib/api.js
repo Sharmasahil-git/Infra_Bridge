@@ -215,3 +215,23 @@ export async function updateActivity(projectId, activityId, activityData) {
   }
   return res.json();
 }
+
+/**
+ * Fetch historical insights using AI
+ */
+export async function fetchHistoricalInsights(projectId, query) {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/insights`, {
+    method: "POST",
+    headers: {
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ query })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to fetch historical insights");
+  }
+  return res.json();
+}
+

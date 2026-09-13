@@ -100,9 +100,9 @@ export default function ActivityAuditTrail({ activity, onBack }) {
                         <Clock size={12} />
                         {formatDate(event.timestamp)}
                       </span>
-                      {event.actorType === "ai" && (
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border uppercase tracking-wide ${getConfidenceColor(event.confidence)}`}>
-                          {event.confidence}% Confidence
+                      {event.actorType === "ai" && event.details?.confidence !== undefined && (
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border uppercase tracking-wide ${getConfidenceColor(event.details.confidence)}`}>
+                          {event.details.confidence}% Confidence
                         </span>
                       )}
                     </div>
@@ -110,10 +110,31 @@ export default function ActivityAuditTrail({ activity, onBack }) {
 
                   {/* Card Body */}
                   <div className="p-5">
-                    <div className="text-sm text-[var(--ib-ink)] dark:text-gray-300 leading-relaxed mb-4">
-                      {event.context}
-                    </div>
+                    {event.context && (
+                      <div className="text-sm text-[var(--ib-ink)] dark:text-gray-300 leading-relaxed mb-4">
+                        {event.context}
+                      </div>
+                    )}
 
+                    {/* Extracted Details */}
+                    {event.details && Object.keys(event.details).length > 0 && (
+                      <div className="bg-[var(--ib-surface-page)] dark:bg-gray-900/50 rounded-xl border border-[var(--ib-navy)]/5 dark:border-gray-800 p-4 mb-4">
+                        <p className="text-xs font-semibold text-[var(--ib-ink-subtle)] uppercase tracking-wider mb-2">Event Details</p>
+                        <div className="flex flex-col gap-1.5 text-sm font-mono text-[var(--ib-ink)] dark:text-gray-300">
+                          {Object.entries(event.details).map(([key, value]) => {
+                            if (key === 'confidence') return null; // Already shown in header
+                            if (value === null || value === undefined) return null;
+                            return (
+                              <div key={key} className="flex flex-col sm:flex-row sm:gap-2">
+                                <span className="text-[var(--ib-ink-muted)] dark:text-gray-500 sm:w-32">{key.replace('_', ' ')}:</span>
+                                <span className="font-medium">{String(value)}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    
                     {/* Diff Viewer (if applicable) */}
                     {event.diff && (
                       <div className="bg-[var(--ib-surface-page)] dark:bg-gray-900/50 rounded-xl border border-[var(--ib-navy)]/5 dark:border-gray-800 p-4">

@@ -60,6 +60,66 @@ export default function RejectedResolutionView({
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedActivityId, setSelectedActivityId] = useState(null);
   const [isMatching, setIsMatching] = useState(false);
+  const [wbsSortOrder, setWbsSortOrder] = useState(null); // 'asc' | 'desc' | null
+
+  // Helper to extract and format WBS Level (L1 - L6)
+  const getFormattedWbsLevel = (act) => {
+    let raw = act.wbs_level || act.level || act.wbsLevel;
+
+    let meta = act.extra_metadata;
+    if (typeof meta === 'string') {
+      try {
+        meta = JSON.parse(meta);
+      } catch (e) {
+        meta = null;
+      }
+    }
+
+    // Robustly search extra_metadata for any column containing "level" (e.g. "WBS Level", "Task Level", "Level")
+    if (!raw && meta && typeof meta === 'object') {
+      for (const key of Object.keys(meta)) {
+        const k = key.toLowerCase();
+        if (k === 'wbs level' || k === 'wbs_level' || k === 'level' || k.includes('level') || k.includes('wbs')) {
+          raw = meta[key];
+          if (raw) break;
+        }
+      }
+    }
+
+    // Fallback: If header didn't match, search extra_metadata VALUES for explicit "L1" to "L6"
+    if (!raw && meta && typeof meta === 'object') {
+      for (const key of Object.keys(meta)) {
+        const val = String(meta[key]).trim().toUpperCase();
+        if (/^L[1-9]$/.test(val)) {
+          raw = val;
+          break;
+        }
+      }
+    }
+
+    // Fallback 2: Extract from activity_id prefix (e.g. "L5-ELE1210-1" -> "5") if available
+    if (!raw && act.activity_id) {
+      const match = act.activity_id.match(/^L([1-9])/i);
+      if (match) {
+        raw = match[1];
+      }
+    }
+
+    // Fallback 3: Extract from wbs_section hierarchy (e.g. "1.1.2" -> "3")
+    if (!raw) {
+      if (act.wbs_section && /^[0-9]+(\.[0-9]+)*$/.test(act.wbs_section)) {
+        raw = act.wbs_section.split('.').length;
+      }
+    }
+
+    if (!raw) return "-";
+
+    const str = String(raw).trim().toUpperCase();
+    if (/^[0-9]$/.test(str)) {
+      return `L${str}`;
+    }
+    return str;
+  };
 
   // New activity form modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -75,17 +135,33 @@ export default function RejectedResolutionView({
     cumulative_progress: rejectedRow?.progress ?? 0,
   });
 
-  // Filtered by search within discipline
+  // Filtered by search within discipline and sorted by WBS level
   const filteredActivities = useMemo(() => {
-    if (!searchTerm.trim()) return disciplineActivities;
-    const q = searchTerm.toLowerCase();
-    return disciplineActivities.filter(
-      (a) =>
-        (a.activity_id && a.activity_id.toLowerCase().includes(q)) ||
-        (a.task && a.task.toLowerCase().includes(q)) ||
-        (a.description && a.description.toLowerCase().includes(q))
-    );
-  }, [disciplineActivities, searchTerm]);
+    let result = disciplineActivities;
+
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase();
+      result = result.filter(
+        (a) =>
+          (a.activity_id && a.activity_id.toLowerCase().includes(q)) ||
+          (a.task && a.task.toLowerCase().includes(q)) ||
+          (a.description && a.description.toLowerCase().includes(q))
+      );
+    }
+
+    if (wbsSortOrder) {
+      result = [...result].sort((a, b) => {
+        const valA = getFormattedWbsLevel(a);
+        const valB = getFormattedWbsLevel(b);
+
+        if (valA === valB) return 0;
+        if (wbsSortOrder === "asc") return valA > valB ? 1 : -1;
+        return valA < valB ? 1 : -1;
+      });
+    }
+
+    return result;
+  }, [disciplineActivities, searchTerm, wbsSortOrder]);
 
   // Handle Match
   const handleConfirmMatch = () => {
@@ -290,11 +366,10 @@ export default function RejectedResolutionView({
                     <button
                       key={d}
                       onClick={() => setActiveDiscipline(d)}
-                      className={`text-[11px] px-2.5 py-0.5 rounded-md font-medium border transition-colors ${
-                        activeDiscipline === d
+                      className={`text-[11px] px-2.5 py-0.5 rounded-md font-medium border transition-colors ${activeDiscipline === d
                           ? "bg-[var(--ib-accent)] text-white border-[var(--ib-accent)] shadow-xs"
                           : "bg-white dark:bg-[#1f2937] text-[var(--ib-ink)] dark:text-gray-200 border-[var(--ib-navy)]/10 dark:border-white/10 hover:border-[var(--ib-accent)]/50"
-                      }`}
+                        }`}
                     >
                       {d}
                     </button>
@@ -340,6 +415,18 @@ export default function RejectedResolutionView({
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
                       Activity ID
                     </th>
+                    <th
+                      className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)] cursor-pointer hover:text-[var(--ib-ink)] transition-colors select-none"
+                      onClick={() => setWbsSortOrder(prev => prev === "asc" ? "desc" : (prev === "desc" ? null : "asc"))}
+                      title="Sort by WBS Level"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        WBS Level
+                        <span className="text-[10px]">
+                          {wbsSortOrder === "asc" ? "▲" : wbsSortOrder === "desc" ? "▼" : "↕"}
+                        </span>
+                      </div>
+                    </th>
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[var(--ib-ink-muted)] dark:text-[var(--ib-ink-subtle)]">
                       Activity Name / Description
                     </th>
@@ -370,11 +457,10 @@ export default function RejectedResolutionView({
                       <tr
                         key={actId}
                         onClick={() => setSelectedActivityId(isSelected ? null : actId)}
-                        className={`cursor-pointer transition-colors duration-150 ${
-                          isSelected
+                        className={`cursor-pointer transition-colors duration-150 ${isSelected
                             ? "bg-amber-500/[0.08] dark:bg-amber-500/[0.12] hover:bg-amber-500/[0.12]"
                             : "hover:bg-[var(--ib-teal-light)]/40 dark:hover:bg-white/[0.025]"
-                        }`}
+                          }`}
                       >
                         {/* Radio select */}
                         <td className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
@@ -389,6 +475,10 @@ export default function RejectedResolutionView({
                         {/* Activity ID */}
                         <td className="px-5 py-4 text-sm font-mono font-semibold text-[var(--ib-accent)] whitespace-nowrap">
                           {act.activity_id || act.id}
+                        </td>
+                        {/* WBS Level */}
+                        <td className="px-5 py-4 text-sm text-[var(--ib-ink)] dark:text-gray-300 whitespace-nowrap font-medium">
+                          {getFormattedWbsLevel(act)}
                         </td>
                         {/* Activity Description */}
                         <td className="px-5 py-4 text-sm font-medium text-[var(--ib-ink)] dark:text-gray-200">

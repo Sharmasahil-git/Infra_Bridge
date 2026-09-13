@@ -2,7 +2,7 @@ from fastapi import APIRouter, UploadFile, File, Depends, HTTPException, Form
 from sqlalchemy.orm import Session
 from typing import List
 from app.db.database import get_db
-from app.db.models import Project, Activity, ScheduleMappingTemplate
+from app.db.models import Project, Activity, ScheduleMappingTemplate, ActivityAuditTrail
 from app.services.schedule_parser import analyze_file, import_with_mapping, auto_import_schedule
 from app.schemas.schedule import AnalyzeResponse, MappingConfig, ProjectCreate, ProjectResponse, ActivityCreate, ActivityResponse, ActivityUpdate
 import json
@@ -53,6 +53,21 @@ async def upload_baseline(
     db.query(Activity).filter(Activity.project_id == project_id).delete()
     db.add_all(activities_to_insert)
     db.commit()
+
+    # Add audit trails
+    audits = []
+    for act in activities_to_insert:
+        audits.append(ActivityAuditTrail(
+            activity_id=act.id,
+            title="Baseline Activity Created",
+            method="Auto Import",
+            actorType="system",
+            actor="System",
+            details={"status": "Planned"}
+        ))
+    if audits:
+        db.add_all(audits)
+        db.commit()
     
     return {
         "message": f"Successfully imported {len(activities_to_insert)} activities from {file.filename}",
@@ -151,6 +166,18 @@ def create_activity(project_id: int, payload: ActivityCreate, db: Session = Depe
     db.add(activity)
     db.commit()
     db.refresh(activity)
+
+    audit = ActivityAuditTrail(
+        activity_id=activity.id,
+        title="Activity Created",
+        method="System Import",
+        actorType="system",
+        actor="System",
+        details={"status": "Planned"}
+    )
+    db.add(audit)
+    db.commit()
+
 
     return ActivityResponse(
         id=activity.id,
@@ -257,6 +284,21 @@ async def import_baseline(
     db.add_all(activities_to_insert)
     db.commit()
     
+    # Add audit trails
+    audits = []
+    for act in activities_to_insert:
+        audits.append(ActivityAuditTrail(
+            activity_id=act.id,
+            title="Baseline Activity Created",
+            method="File Import",
+            actorType="system",
+            actor="System",
+            details={"status": "Planned"}
+        ))
+    if audits:
+        db.add_all(audits)
+        db.commit()
+    
     return {
         "message": "Baseline imported successfully",
         "activities_imported": len(activities_to_insert)
@@ -265,9 +307,10 @@ async def import_baseline(
 @router.get("/{project_id}/activities")
 def get_project_activities(project_id: int, db: Session = Depends(get_db)):
     """
-    Retrieves activities grouped by WBS Section, including cumulative progress.
+    Retrieves activities grouped by WBS Section, including cumulative progress and audit trails.
     """
-    activities = db.query(Activity).filter(Activity.project_id == project_id).all()
+    from sqlalchemy.orm import joinedload
+    activities = db.query(Activity).options(joinedload(Activity.events)).filter(Activity.project_id == project_id).all()
     if not activities:
         raise HTTPException(status_code=404, detail="No activities found for this project.")
         
@@ -277,6 +320,19 @@ def get_project_activities(project_id: int, db: Session = Depends(get_db)):
         wbs = act.wbs_section or "Uncategorized"
         if wbs not in grouped:
             grouped[wbs] = []
+            
+        events_data = []
+        for e in act.events:
+            events_data.append({
+                "id": e.id,
+                "title": e.title,
+                "method": e.method,
+                "actorType": e.actorType,
+                "actor": e.actor,
+                "timestamp": e.timestamp.isoformat() if e.timestamp else None,
+                "details": e.details
+            })
+            
         grouped[wbs].append({
             "id": act.id,
             "activity_id": act.activity_id,
@@ -287,7 +343,8 @@ def get_project_activities(project_id: int, db: Session = Depends(get_db)):
             "schedule_variance": act.schedule_variance,
             "baseline_duration": act.baseline_duration,
             "status": act.status,
-            "extra_metadata": act.extra_metadata
+            "extra_metadata": act.extra_metadata,
+            "events": events_data
         })
         
     return grouped
@@ -306,6 +363,18 @@ def update_activity(project_id: int, activity_db_id: int, payload: ActivityUpdat
         
     db.commit()
     db.refresh(activity)
+    
+    audit = ActivityAuditTrail(
+        activity_id=activity.id,
+        title="Activity Updated",
+        method="Manual Schedule Edit",
+        actorType="user",
+        actor="User",
+        details=payload.model_dump(exclude_unset=True)
+    )
+    db.add(audit)
+    db.commit()
+
     
     return ActivityResponse(
         id=activity.id,

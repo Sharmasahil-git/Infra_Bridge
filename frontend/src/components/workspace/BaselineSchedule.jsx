@@ -89,6 +89,7 @@ export default function BaselineSchedule({ projectId }) {
               status: a.status || "On Track",
               discipline: discipline,
               extra_metadata: a.extra_metadata || {},
+              events: a.events || [],
             });
           });
         }
