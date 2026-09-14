@@ -23,13 +23,15 @@ import UpdateProgress from "@/components/workspace/UpdateProgress";
 import AnalyticsDashboard from "@/components/workspace/AnalyticsDashboard";
 import BaselineSchedule from "@/components/workspace/BaselineSchedule";
 import HistoricalInsights from "@/components/workspace/HistoricalInsights";
-import { Sparkles } from "lucide-react";
+import RiskAnalysis from "@/components/workspace/RiskAnalysis";
+import { Sparkles, ShieldAlert } from "lucide-react";
 
 const TABS = [
   { key: "baseline", label: "Baseline Schedule", icon: CalendarClock },
   { key: "progress", label: "Update Progress", icon: TrendingUp },
   { key: "analytics", label: "Analytics Dashboard", icon: BarChart3 },
   { key: "historical-insights", label: "Historical Insights", icon: Sparkles },
+  { key: "risk-analysis", label: "Risk Analysis", icon: ShieldAlert },
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -262,6 +264,7 @@ export default function ProjectDetails({ project, onBack, onProjectUpdate }) {
         {activeTab === "progress" && <div className="flex-1 overflow-hidden"><UpdateProgress projectId={project.id} /></div>}
         {activeTab === "analytics" && <div className="flex-1 overflow-hidden"><AnalyticsDashboard projectId={project.id} project={project} /></div>}
         {activeTab === "historical-insights" && <div className="flex-1 overflow-hidden"><HistoricalInsights projectId={project.id} project={project} /></div>}
+        {activeTab === "risk-analysis" && <div className="flex-1 overflow-hidden"><RiskAnalysis projectId={project.id} project={project} /></div>}
       </main>
     </div>
   );

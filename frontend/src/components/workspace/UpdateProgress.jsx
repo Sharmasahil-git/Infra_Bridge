@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Zap,
   XCircle,
+  Undo2,
 } from "lucide-react";
 
 import { extractProgressFromFile, extractProgressFromText, saveBulkProgress, fetchActivities } from "@/lib/api";
@@ -649,6 +650,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
   const [scheduleActivities, setScheduleActivities] = useState([]);
   const [toastMsg, setToastMsg] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [history, setHistory] = useState([]);
 
   useEffect(() => {
     setCurrentData(data);
@@ -698,8 +700,41 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
   // Use scheduleActivities without fallback mock data
   const effectiveScheduleActivities = scheduleActivities;
 
+  const saveSnapshot = () => {
+    setHistory((prev) => [
+      ...prev,
+      {
+        currentData: [...currentData],
+        rejectedRows: [...rejectedRows],
+        manualRows: [...manualRows],
+        scheduleActivities: [...scheduleActivities],
+      }
+    ]);
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    
+    const previousState = history[history.length - 1];
+    
+    setCurrentData(previousState.currentData);
+    if (onDataChange) onDataChange(previousState.currentData);
+    
+    setRejectedRows(previousState.rejectedRows);
+    setManualRows(previousState.manualRows);
+    setScheduleActivities(previousState.scheduleActivities);
+    
+    setHistory((prev) => prev.slice(0, -1));
+    
+    setToastMsg({
+      type: "match",
+      message: "Undo successful.",
+    });
+  };
+
   // Resolution Action 1: Match to existing schedule activity
   const handleResolveMatch = (rejectedRowItem, matchedAct) => {
+    saveSnapshot();
     const rowKey = rejectedRowItem.uid || rejectedRowItem.id;
     setRejectedRows((prev) => prev.filter((k) => k !== rowKey));
     setManualRows((prev) => [...new Set([...prev, rowKey])]);
@@ -730,6 +765,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
 
   // Resolution Action 2: Add new activity & map
   const handleResolveNewActivity = (rejectedRowItem, newAct) => {
+    saveSnapshot();
     const rowKey = rejectedRowItem.uid || rejectedRowItem.id;
     setScheduleActivities((prev) => [...prev, newAct]);
     setRejectedRows((prev) => prev.filter((k) => k !== rowKey));
@@ -867,21 +903,31 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
         </div>
         {/* Actions & Filters */}
         <div className="flex flex-col sm:items-end gap-3">
-          <button
-            onClick={async () => {
-              if (approvedItems.length === 0) {
-                alert("No approved updates to save. Review manual items or check auto-updates.");
-                return;
-              }
-              setIsSaving(true);
-              await onSave(approvedItems);
-              setIsSaving(false);
-            }}
-            disabled={isSaving || approvedItems.length === 0}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] disabled:opacity-50 shadow-[0_4px_12px_rgba(240,122,32,0.25)] transition-all"
-          >
-            {isSaving ? "Saving..." : `Save All Updates (${approvedItems.length})`} <ChevronRight size={14} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleUndo}
+              disabled={history.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-[var(--ib-ink)] dark:text-gray-200 bg-white dark:bg-[#1A1A1A] border border-[var(--ib-navy)]/10 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
+            >
+              <Undo2 size={14} /> Undo
+            </button>
+            <button
+              onClick={async () => {
+                if (approvedItems.length === 0) {
+                  alert("No approved updates to save. Review manual items or check auto-updates.");
+                  return;
+                }
+                setIsSaving(true);
+                await onSave(approvedItems);
+                setHistory([]);
+                setIsSaving(false);
+              }}
+              disabled={isSaving || approvedItems.length === 0}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-[var(--ib-accent)] hover:bg-[var(--ib-accent-hover)] disabled:opacity-50 shadow-[0_4px_12px_rgba(240,122,32,0.25)] transition-all"
+            >
+              {isSaving ? "Saving..." : `Save All Updates (${approvedItems.length})`} <ChevronRight size={14} />
+            </button>
+          </div>
 
           {/* Button Group with Auto, Manual, and Rejected */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -1185,6 +1231,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
             <div className="px-6 py-4 border-t border-[var(--ib-navy)]/10 dark:border-white/10 bg-gray-50 dark:bg-[#111111] flex items-center justify-end gap-3">
               <button
                 onClick={() => {
+                  saveSnapshot();
                   const rowKey = reviewRow.uid || reviewRow.id;
                   setRejectedRows((prev) => [...new Set([...prev, rowKey])]);
                   setReviewRow(null);
@@ -1196,6 +1243,7 @@ function ProgressTable({ data, projectId, onSave, saveBanner, onDataChange }) {
               </button>
               <button
                 onClick={() => {
+                  saveSnapshot();
                   const rowKey = reviewRow.uid || reviewRow.id;
                   setManualRows((prev) => [...new Set([...prev, rowKey])]);
 

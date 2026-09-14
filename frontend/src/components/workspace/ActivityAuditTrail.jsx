@@ -21,11 +21,17 @@ export default function ActivityAuditTrail({ activity, onBack }) {
   };
 
   const formatDate = (iso) => {
-    const d = new Date(iso);
+    if (!iso) return "";
+    let validIso = iso;
+    if (!iso.endsWith('Z') && !iso.includes('+') && !iso.match(/-\d{2}:\d{2}$/)) {
+      validIso = iso + 'Z';
+    }
+    const d = new Date(validIso);
     return d.toLocaleString("en-GB", {
       day: "2-digit", month: "short", year: "numeric",
-      hour: "2-digit", minute: "2-digit"
-    });
+      hour: "2-digit", minute: "2-digit",
+      timeZone: "Asia/Kolkata"
+    }) + " IST";
   };
 
   return (

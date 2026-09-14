@@ -235,3 +235,20 @@ export async function fetchHistoricalInsights(projectId, query) {
   return res.json();
 }
 
+/**
+ * Fetch AI risk analysis reports by discipline
+ */
+export async function fetchRiskAnalysis(projectId, discipline = "All") {
+  const params = new URLSearchParams({ discipline });
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/risk-analysis?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      "Accept": "application/json"
+    }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to fetch risk analysis");
+  }
+  return res.json();
+}
