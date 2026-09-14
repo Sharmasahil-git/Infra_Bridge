@@ -75,28 +75,36 @@ Here is the historical execution data for the project activities relevant to thi
 {context_text}
 
 Analyze the data to generate 4 distinct risk analysis reports.
-You MUST respond with ONLY a valid JSON object matching this schema exactly. Do not include markdown formatting like ```json.
+You MUST respond with ONLY a valid JSON object matching this structural format. Do not include markdown formatting like ```json.
+IMPORTANT RULES:
+1. The `rows` arrays in the JSON below are JUST EXAMPLES of the required format. YOU MUST REPLACE THESE PLACEHOLDER ROWS with REAL analysis and actual insights extracted from the historical execution data provided above.
+2. If there are NO activities completed, return an empty array `[]` for `completed_risk.rows`.
+3. If there are NO activities currently in progress, return an empty array `[]` for `in_progress_risk.rows`.
+4. If there are NO delayed activities, return an empty array `[]` for `delay_risk.rows`.
+5. If the entire `{discipline}` discipline has not even started yet (e.g. 0% progress, no execution data), you MUST return `[]` for completed, in_progress, and delay risks.
+6. Ensure all generated keywords, root causes, and recommended actions are strictly relevant to the specific nature of the '{discipline}' discipline. DO NOT hallucinate generic construction risks.
+
 
 {{
     "infrastructural_risk": {{
         "title": "Infrastructural Risk analysis of whole Discipline",
         "columns": ["Risk Factor", "Description", "Severity", "Recommended Action"],
-        "rows": [["Material Shortage", "Concrete supply delayed", "High", "Source local suppliers"]]
+        "rows": [["(Example: Material Shortage)", "(Example: Concrete supply delayed)", "High", "Source local suppliers"]]
     }},
     "completed_risk": {{
         "title": "Risk Analysis of activities completed",
         "columns": ["Activity/Risk", "Impact Identified", "Resolution/Status", "Lessons Learned"],
-        "rows": [["Foundation Pour", "Delayed by rain", "Resolved", "Check weather ahead"]]
+        "rows": [["(Example: Foundation Pour)", "Delayed by rain", "Resolved", "Check weather ahead"]]
     }},
     "in_progress_risk": {{
         "title": "Risk Analysis of activities in progress",
         "columns": ["Active Risk", "Current Bottleneck", "Probability", "Mitigation Strategy"],
-        "rows": [["Labor Shortage", "Missing electricians", "Medium", "Hire contractors"]]
+        "rows": [["(Example: Labor Shortage)", "Missing electricians", "Medium", "Hire contractors"]]
     }},
     "delay_risk": {{
         "title": "Risk Analysis of Delay",
         "columns": ["Root Cause", "Activities Affected", "Time Impact (Days)", "Cascading Impact"],
-        "rows": [["Permit Pending", "All electrical", "10", "Delays commissioning"]]
+        "rows": [["(Example: Permit Pending)", "All electrical", "10", "Delays commissioning"]]
     }}
 }}
 """

@@ -339,6 +339,8 @@ def get_project_activities(project_id: int, db: Session = Depends(get_db)):
             "description": act.description,
             "planned_start": act.planned_start,
             "planned_end": act.planned_end,
+            "actual_start": act.actual_start,
+            "actual_end": act.actual_end,
             "cumulative_progress": act.cumulative_progress,
             "schedule_variance": act.schedule_variance,
             "baseline_duration": act.baseline_duration,
@@ -356,10 +358,13 @@ def update_activity(project_id: int, activity_db_id: int, payload: ActivityUpdat
     if not activity:
         raise HTTPException(status_code=404, detail="Activity not found")
         
-    if payload.actual_start is not None:
+    update_data = payload.model_dump(exclude_unset=True)
+    if "actual_start" in update_data:
         activity.actual_start = payload.actual_start
-    if payload.actual_end is not None:
+    if "actual_end" in update_data:
         activity.actual_end = payload.actual_end
+        
+    activity.update_variance()
         
     db.commit()
     db.refresh(activity)
@@ -370,7 +375,7 @@ def update_activity(project_id: int, activity_db_id: int, payload: ActivityUpdat
         method="Manual Schedule Edit",
         actorType="user",
         actor="User",
-        details=payload.model_dump(exclude_unset=True)
+        details=payload.model_dump(mode="json", exclude_unset=True)
     )
     db.add(audit)
     db.commit()

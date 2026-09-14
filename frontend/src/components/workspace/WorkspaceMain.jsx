@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Plus, Eye, CheckCircle2, FileText, X, Table2, ArrowRight } from "lucide-react";
 
-import { createProject, uploadBaseline, analyzeBaseline } from "@/lib/api";
+import { createProject, uploadBaseline, analyzeScheduleFile } from "@/lib/api";
 
 export default function WorkspaceMain({ onProjectSubmit }) {
   const [fileSelected, setFileSelected] = useState(null);
@@ -31,7 +31,7 @@ export default function WorkspaceMain({ onProjectSubmit }) {
     if (!fileSelected) return;
     try {
       // Pass 0 as dummy project_id for analysis
-      const res = await analyzeBaseline(0, fileSelected);
+      const res = await analyzeScheduleFile(0, fileSelected);
       setPreviewData({ headers: res.headers, sample_data: res.sample_data });
       setShowPreview(true);
     } catch (err) {

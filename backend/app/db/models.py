@@ -57,6 +57,29 @@ class Activity(Base):
     daily_reports = relationship("DailyProgressReport", back_populates="activity", cascade="all, delete-orphan")
     events = relationship("ActivityAuditTrail", back_populates="activity", cascade="all, delete-orphan", order_by="desc(ActivityAuditTrail.timestamp)")
 
+    def update_variance(self):
+        """Calculates and updates schedule_variance based on current dates and status"""
+        today = datetime.utcnow().date()
+        
+        if self.status == "Completed" and self.actual_end and self.planned_end:
+            self.schedule_variance = float((self.actual_end - self.planned_end).days)
+            return
+            
+        if self.planned_end and today > self.planned_end and self.status != "Completed":
+            self.schedule_variance = float((today - self.planned_end).days)
+            return
+            
+        if self.actual_start and self.planned_start:
+            if self.actual_start > self.planned_start:
+                self.schedule_variance = float((self.actual_start - self.planned_start).days)
+                return
+                
+        if not self.actual_start and self.planned_start and today > self.planned_start:
+            self.schedule_variance = float((today - self.planned_start).days)
+            return
+            
+        self.schedule_variance = 0.0
+
 class ActivityAuditTrail(Base):
     __tablename__ = "activity_audit_trails"
 

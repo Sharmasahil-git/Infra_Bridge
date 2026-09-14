@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   UploadCloud,
   Mic,
@@ -20,7 +20,7 @@ import {
   Undo2,
 } from "lucide-react";
 
-import { extractProgressFromFile, extractProgressFromText, saveBulkProgress, fetchActivities } from "@/lib/api";
+import { extractProgressFromFile, extractProgressFromText, extractProgressFromAudio, saveBulkProgress, fetchActivities } from "@/lib/api";
 import RejectedResolutionView from "@/components/workspace/RejectedResolutionView";
 
 const HIGH_CONFIDENCE_THRESHOLD = 85;
@@ -47,6 +47,8 @@ export default function UpdateProgress({ projectId }) {
   /* voice */
   const [isRecording, setIsRecording] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
   /* chat */
   const [chatMessages, setChatMessages] = useState(INITIAL_CHAT);
@@ -109,20 +111,60 @@ export default function UpdateProgress({ projectId }) {
     }
   };
 
-  /* ── voice handler ── */
-  const toggleRecording = () => {
+
+  const toggleRecording = async () => {
     if (!isRecording) {
-      setIsRecording(true);
-      setVoiceNote("");
-      // Simulate transcript after 3s
-      setTimeout(() => {
-        setIsRecording(false);
-        setVoiceNote(
-          "Pile driving is approximately 78% complete. Steel erection delayed by 2 weeks due to supplier issues. MEP mechanical on schedule."
-        );
-      }, 3000);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = mediaRecorder;
+        audioChunksRef.current = [];
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) {
+            audioChunksRef.current.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstop = async () => {
+          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+          setIsExtracting(true);
+          try {
+            const response = await extractProgressFromAudio(projectId, audioBlob);
+            const itemsWithUid = (response.items || []).map((item, idx) => ({
+              ...item,
+              uid: item.uid || `${item.id}-${idx}`,
+              discipline: item.discipline || "Civil",
+              source_text: item.source_text || "Voice Note Transcript"
+            }));
+            setTableData(itemsWithUid);
+            setExtracted(true);
+            setActivePanel(null);
+          } catch (err) {
+            console.error(err);
+            alert("Failed to extract progress from audio: " + err.message);
+          } finally {
+            setIsExtracting(false);
+            setVoiceNote("");
+          }
+          
+          // Stop all audio tracks to turn off the microphone
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        mediaRecorder.start();
+        setIsRecording(true);
+        setVoiceNote("Recording... Speak your progress updates.");
+      } catch (err) {
+        console.error("Error accessing microphone:", err);
+        alert("Microphone access is required to use this feature.");
+      }
     } else {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
       setIsRecording(false);
+      setVoiceNote("Processing audio...");
     }
   };
 
@@ -416,8 +458,8 @@ function UploadPanel({ uploadFile, setUploadFile, handleFileSelect, handleDrop, 
             <p className="text-sm font-medium text-[var(--ib-navy)] dark:text-white">Drop file here</p>
             <p className="text-xs text-[var(--ib-ink-subtle)] mt-0.5">or click to browse</p>
           </div>
-          <span className="text-[10px] text-[var(--ib-ink-subtle)]">PDF, XLSX, XER, CSV · Max 50MB</span>
-          <input type="file" className="sr-only" onChange={handleFileSelect} />
+          <span className="text-[10px] text-[var(--ib-ink-subtle)]">PDF, XLSX, XER, CSV, JPG, PNG · Max 50MB</span>
+          <input type="file" accept=".pdf,.xlsx,.xls,.csv,.txt,image/*" className="sr-only" onChange={handleFileSelect} />
         </label>
       ) : (
         <div className="flex flex-col gap-3">

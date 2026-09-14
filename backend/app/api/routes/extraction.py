@@ -114,7 +114,7 @@ import fitz
 import io
 import pandas as pd
 from app.schemas.extraction import BulkExtractionResponse, BulkExtractionItem
-from app.services.llm_extractor import extract_bulk_progress_from_text
+from app.services.llm_extractor import extract_bulk_progress_from_text, extract_bulk_progress_from_image, extract_bulk_progress_from_audio
 
 @router.post("/extract/{project_id}/file", response_model=BulkExtractionResponse)
 async def extract_from_file(
@@ -151,15 +151,22 @@ async def extract_from_file(
         except Exception as e:
             print(f"Error reading Excel: {e}")
             raise HTTPException(status_code=400, detail=f"Failed to read Excel file: {str(e)}")
+    elif filename_lower.endswith((".png", ".jpg", ".jpeg")):
+        # Image will be processed directly by Gemini Vision
+        pass
     else:
         # Fallback to plain text for csv/txt
         text = content.decode("utf-8", errors="ignore")
         
-    if not text.strip():
+    if not text.strip() and not filename_lower.endswith((".png", ".jpg", ".jpeg")):
         raise HTTPException(status_code=400, detail="Could not extract any readable text from the uploaded file.")
+
         
     # 1. LLM Bulk Extraction
-    updates = extract_bulk_progress_from_text(text)
+    if filename_lower.endswith((".png", ".jpg", ".jpeg")):
+        updates = extract_bulk_progress_from_image(content, file.content_type or "image/jpeg")
+    else:
+        updates = extract_bulk_progress_from_text(text)
     
     if not updates:
         raise HTTPException(status_code=400, detail="AI could not extract progress records from this document. Please verify the document content.")
@@ -200,3 +207,56 @@ async def extract_from_file(
         message=f"Extracted {len(response_items)} updates from {file.filename}."
     )
 
+@router.post("/extract/{project_id}/audio", response_model=BulkExtractionResponse)
+async def extract_from_audio(
+    project_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    """
+    1. Receives audio blob from frontend MediaRecorder (webm/ogg/etc).
+    2. Streams audio to Gemini for native transcription + structured extraction.
+    3. Fuzzy-matches each extracted activity against baseline.
+    4. Returns bulk response for frontend review.
+    """
+    content = await file.read()
+    
+    # 1. LLM Audio Extraction
+    updates = extract_bulk_progress_from_audio(content, file.content_type or "audio/webm")
+    
+    if not updates:
+        raise HTTPException(status_code=400, detail="AI could not extract progress records from this audio. Please speak clearly and try again.")
+        
+    response_items = []
+    
+    # 2. Fuzzy Match ALL extracted updates
+    matched_results = match_activities_bulk(db, project_id, updates)
+    
+    for i, update in enumerate(updates):
+        desc = update.get("task_name")
+        if not desc: continue
+        
+        best_match, score = matched_results[i]
+        
+        matched_id = best_match.activity_id if best_match else "UNKNOWN"
+        task_name = best_match.description if best_match else desc
+        matched_discipline = best_match.wbs_section if best_match else None
+        llm_conf = update.get("confidence", 80)
+        final_conf = int((score * (llm_conf / 100)) * 100) if best_match else 0
+        
+        item = BulkExtractionItem(
+            id=matched_id,
+            task=task_name,
+            start=update.get("start_date"),
+            end=update.get("end_date"),
+            progress=float(update.get("progress", 0)),
+            confidence=final_conf,
+            discipline=matched_discipline,
+            source_text=f"Voice Note Transcript - Extracted Activity"
+        )
+        response_items.append(item)
+        
+    return BulkExtractionResponse(
+        items=response_items,
+        message=f"Extracted {len(response_items)} updates from {file.filename}."
+    )

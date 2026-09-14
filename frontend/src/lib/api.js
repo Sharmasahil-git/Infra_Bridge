@@ -1,8 +1,5 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-/**
- * Helper to fetch all projects
- */
 export async function fetchProjects() {
   const res = await fetch(`${API_BASE_URL}/api/projects/`, {
     headers: { "Accept": "application/json" }
@@ -14,9 +11,6 @@ export async function fetchProjects() {
   return res.json();
 }
 
-/**
- * Helper to create a new project
- */
 export async function createProject(name, description = "") {
   const res = await fetch(`${API_BASE_URL}/api/projects/`, {
     method: "POST",
@@ -33,9 +27,6 @@ export async function createProject(name, description = "") {
   return res.json();
 }
 
-/**
- * Helper to update a project
- */
 export async function updateProject(projectId, name, description = "") {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
     method: "PUT",
@@ -52,15 +43,36 @@ export async function updateProject(projectId, name, description = "") {
   return res.json();
 }
 
-/**
- * Upload schedule file to analyze headers and preview rows
- */
-export async function analyzeBaseline(projectId, file) {
+export async function deleteProject(projectId) {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
+    method: "DELETE"
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to delete project");
+  }
+  return res.json();
+}
+
+export async function checkBaselineStatus(projectId) {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/baseline/status`, {
+    headers: { "Accept": "application/json" }
+  });
+  if (!res.ok) {
+    if (res.status === 404) return { has_baseline: false };
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to check baseline status");
+  }
+  return res.json();
+}
+
+export async function analyzeScheduleFile(projectId, file) {
   const formData = new FormData();
   formData.append("file", file);
 
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/baseline/analyze`, {
     method: "POST",
+    headers: { "Accept": "application/json" },
     body: formData
   });
 
@@ -71,10 +83,6 @@ export async function analyzeBaseline(projectId, file) {
   return res.json();
 }
 
-/**
- * Direct upload of baseline schedule using its headers automatically.
- * No manual mapping required.
- */
 export async function uploadBaseline(projectId, file) {
   const formData = new FormData();
   formData.append("file", file);
@@ -122,6 +130,23 @@ export async function extractProgressFromFile(projectId, file) {
   return res.json();
 }
 
+export async function extractProgressFromAudio(projectId, audioBlob) {
+  const formData = new FormData();
+  formData.append("file", audioBlob, "voice_note.webm");
+  
+  const res = await fetch(`${API_BASE_URL}/api/extraction/extract/${projectId}/audio`, {
+    method: "POST",
+    headers: { "Accept": "application/json" },
+    body: formData
+  });
+  
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Failed to extract progress from audio");
+  }
+  return res.json();
+}
+
 export async function saveBulkProgress(projectId, updates) {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/progress/bulk`, {
     method: "POST",
@@ -139,9 +164,6 @@ export async function saveBulkProgress(projectId, updates) {
   return res.json();
 }
 
-/**
- * Import schedule file with column mapping configuration
- */
 export async function importBaseline(projectId, file, mappingConfig, saveTemplateName = null) {
   const formData = new FormData();
   formData.append("file", file);
@@ -162,10 +184,6 @@ export async function importBaseline(projectId, file, mappingConfig, saveTemplat
   return res.json();
 }
 
-
-/**
- * Fetch activities grouped by WBS for a given project
- */
 export async function fetchActivities(projectId) {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/activities`, {
     headers: { "Accept": "application/json" }
@@ -178,9 +196,6 @@ export async function fetchActivities(projectId) {
   return res.json();
 }
 
-/**
- * Create a new activity in the project baseline schedule
- */
 export async function createActivity(projectId, activityData) {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/activities`, {
     method: "POST",
@@ -197,9 +212,6 @@ export async function createActivity(projectId, activityData) {
   return res.json();
 }
 
-/**
- * Update an existing activity in the project baseline schedule
- */
 export async function updateActivity(projectId, activityId, activityData) {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/activities/${activityId}`, {
     method: "PUT",
@@ -216,9 +228,6 @@ export async function updateActivity(projectId, activityId, activityData) {
   return res.json();
 }
 
-/**
- * Fetch historical insights using AI
- */
 export async function fetchHistoricalInsights(projectId, query) {
   const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/insights`, {
     method: "POST",
@@ -230,21 +239,19 @@ export async function fetchHistoricalInsights(projectId, query) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Failed to fetch historical insights");
+    throw new Error(err.detail || "Failed to fetch insights");
   }
   return res.json();
 }
 
-/**
- * Fetch AI risk analysis reports by discipline
- */
-export async function fetchRiskAnalysis(projectId, discipline = "All") {
-  const params = new URLSearchParams({ discipline });
-  const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/risk-analysis?${params.toString()}`, {
+export async function fetchRiskAnalysis(projectId, discipline) {
+  const url = new URL(`${API_BASE_URL}/api/projects/${projectId}/risk-analysis`);
+  if (discipline) {
+    url.searchParams.append("discipline", discipline);
+  }
+  const res = await fetch(url, {
     method: "GET",
-    headers: {
-      "Accept": "application/json"
-    }
+    headers: { "Accept": "application/json" }
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
