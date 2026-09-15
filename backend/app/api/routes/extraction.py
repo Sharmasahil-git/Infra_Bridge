@@ -195,7 +195,7 @@ async def extract_from_file(
             task=task_name,
             start=update.get("start_date"),
             end=update.get("end_date"),
-            progress=float(update.get("progress", 0)),
+            progress=float(update.get("progress") or 0),
             confidence=final_conf,
             discipline=matched_discipline,
             source_text=f'Extracted from report: "{desc}" - reported {update.get("progress", 0)}% complete.'
@@ -249,7 +249,7 @@ async def extract_from_audio(
             task=task_name,
             start=update.get("start_date"),
             end=update.get("end_date"),
-            progress=float(update.get("progress", 0)),
+            progress=float(update.get("progress") or 0),
             confidence=final_conf,
             discipline=matched_discipline,
             source_text=f"Voice Note Transcript - Extracted Activity"
